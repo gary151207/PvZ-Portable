@@ -139,6 +139,7 @@ PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
     { SeedType::SEED_BLOOMERANG, nullptr, ReanimationType::REANIM_BLOOMERANG, 0, 175, 500, PlantSubClass::SUBCLASS_SHOOTER, 290, "BLOOMERANG" },
     { SeedType::SEED_PEPPER_PULT, nullptr, ReanimationType::REANIM_PEPPER_PULT, 0, 200, 500, PlantSubClass::SUBCLASS_SHOOTER, 290, "PEPPER_PULT" },
     { SeedType::SEED_CELERY_STALKER, nullptr, ReanimationType::REANIM_CELERY_STALKER, 0, 50, 1500, PlantSubClass::SUBCLASS_NORMAL, 0, "CELERY_STALKER" },
+    { SeedType::SEED_LASER_BEAN, nullptr, ReanimationType::REANIM_LASER_BEAN, 0, 200, 500, PlantSubClass::SUBCLASS_SHOOTER, 67, "LASER_BEAN" },
     // ↑ 上面两只究极植物默认写原版植物的 reanim：只有专用贴图确实可用时，
     //   ElectricGatlingReanimType() / ElectricStarfruitReanimType() 才会把运行时类型换成
     //   REANIM_ELECTRIC_*。这样即使漏改某个调用点，也只会退回旧观感，不会出问题。
@@ -728,6 +729,8 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mPeater15UpgradeCountdown = 0;   // 非 1.5 发射手保持 0；1.5 发射手在下面按种子置为升级等待帧数
     mBonkPunchCount = 0;
     mBonkUppercutCount = 0;
+    mLaserBeanChargeTicks = 0;
+    mLaserBeanBoostTicks = 0;
 
     Reanimation* aBodyReanim = nullptr;
     if (aReanimType != ReanimationType::REANIM_NONE)
@@ -839,6 +842,15 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
             aBodyReanim->mAnimRate = 30.0f;
             aBodyReanim->SetFramesForLayer(mBoard && mBoard->IsPoolSquare(mPlantCol, mRow)
                 ? "anim_water" : "anim_idle");
+        }
+        mState = PlantState::STATE_READY;
+        break;
+    case SeedType::SEED_LASER_BEAN:
+        mPlantHealth = 900;
+        if (aBodyReanim)
+        {
+            aBodyReanim->mAnimRate = 30.0f;
+            aBodyReanim->SetFramesForLayer("anim_idle");
         }
         mState = PlantState::STATE_READY;
         break;
@@ -1373,6 +1385,8 @@ int Plant::GetDamageRangeFlags(PlantWeapon thePlantWeapon)
     {
     case SeedType::SEED_BLOOMERANG:
         return 3; // The returning blade can strike ground and flying zombies.
+    case SeedType::SEED_LASER_BEAN:
+        return 3;
     case SeedType::SEED_CACTUS:
         return thePlantWeapon == PlantWeapon::WEAPON_SECONDARY ? 1 : 2;
     case SeedType::SEED_GATLING_CACTUS:
@@ -1584,6 +1598,36 @@ void Plant::FireLaserPea()
     Fire(aZombie, mRow, PlantWeapon::WEAPON_PRIMARY);
 }
 
+void Plant::FireLaserBean()
+{
+    const int aMuzzleX = mX + 55;
+    const int aDamage = mLaserBeanBoostTicks > 0 ? 240 : 120;
+    const unsigned int aRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+    const unsigned int aDamageFlags = 1U << static_cast<int>(DamageFlags::DAMAGE_BYPASSES_SHIELD);
+    Zombie* aZombie = nullptr;
+    while (mBoard->IterateZombies(aZombie))
+    {
+        if (aZombie->mRow != mRow || !aZombie->EffectedByDamage(aRangeFlags))
+            continue;
+        const Rect aRect = aZombie->GetZombieRect();
+        if (aRect.mX + aRect.mWidth <= aMuzzleX)
+            continue;
+        aZombie->TakeDamage(aDamage, aDamageFlags);
+        Reanimation* aHit = mApp->AddReanimation(aRect.mX + aRect.mWidth / 2,
+            aRect.mY + aRect.mHeight / 2,
+            Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0),
+            ReanimationType::REANIM_LASER_BEAN_HIT);
+        aHit->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE;
+        aHit->mAnimRate = 30.0f;
+        aHit->SetFramesForLayer("anim_hit");
+    }
+    // Damage is fully settled here. The projectile is visual only, so loading
+    // a save during the beam cannot apply the same hit again.
+    mBoard->AddProjectile(mX, mY,
+        Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0),
+        mRow, ProjectileType::PROJECTILE_LASER_BEAN);
+}
+
 bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 {
     Zombie* aZombie = FindTargetZombie(theRow, thePlantWeapon);
@@ -1613,6 +1657,12 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
         PlayBodyReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 10, 30.0f);
         // The 40-frame attack begins at PAM frame 52; use_action is frame 72.
         mShootingCounter = 133;
+    }
+    else if (mSeedType == SeedType::SEED_LASER_BEAN)
+    {
+        PlayBodyReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 30.0f);
+        // The third-tier continuous attack is 20 frames, with use_action at +5.
+        mShootingCounter = 67;
     }
     else if (mSeedType == SeedType::SEED_PEPPER_PULT)
     {
@@ -1954,7 +2004,8 @@ void Plant::UpdateShooter()
         else
         {
             // 激光豌豆：节奏是这只植物的定义特征（"每 0.2 秒一道激光"），所以**不掺** Rand(15) 抖动。
-            mLaunchCounter = mSeedType == SeedType::SEED_LASER_PEA ? mLaunchRate :
+            mLaunchCounter = (mSeedType == SeedType::SEED_LASER_PEA ||
+                mSeedType == SeedType::SEED_LASER_BEAN) ? mLaunchRate :
                 mSeedType == SeedType::SEED_LOTUS_POD ? 290 + Sexy::Rand(21) :
                 mLaunchRate - Sexy::Rand(15);
         }
@@ -4183,6 +4234,17 @@ void Plant::UpdateAbilities()
     if (mIsAsleep || mSquished || mOnBungeeState != PlantOnBungeeState::NOT_ON_BUNGEE)
         return;
 
+    if (mSeedType == SeedType::SEED_LASER_BEAN)
+    {
+        if (mLaserBeanBoostTicks > 0)
+            --mLaserBeanBoostTicks;
+        else if (++mLaserBeanChargeTicks >= 1500)
+        {
+            mLaserBeanChargeTicks = 0;
+            mLaserBeanBoostTicks = 500;
+        }
+    }
+
     if (mState == PlantState::STATE_SPORESHROOM_GROWING)
     {
         Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
@@ -5327,6 +5389,15 @@ void Plant::UpdateShooting()
         return;
 
     mShootingCounter--;
+
+    if (mSeedType == SeedType::SEED_LASER_BEAN)
+    {
+        if (mShootingCounter == 50)
+            FireLaserBean();
+        if (mShootingCounter == 0)
+            PlayBodyReanim("anim_idle", ReanimLoopType::REANIM_LOOP, 0, 30.0f);
+        return;
+    }
 
     if (mSeedType == SeedType::SEED_POISON_PEASHOOTER)
     {
@@ -7907,6 +7978,7 @@ Rect Plant::GetPlantAttackRect(PlantWeapon thePlantWeapon)
     case SeedType::SEED_SPIKEROCK:      aRect = Rect(mX + 20,       mY,             mWidth - 50,        mHeight);               break;
     case SeedType::SEED_POTATOMINE:     aRect = Rect(mX,            mY,             mWidth - 25,        mHeight);               break;
     case SeedType::SEED_TORCHWOOD:      aRect = Rect(mX + 50,       mY,             30,                 mHeight);               break;
+    case SeedType::SEED_LASER_BEAN:     aRect = Rect(mX + 55,       mY,             BOARD_WIDTH,        mHeight);               break;
     case SeedType::SEED_PUFFSHROOM:
     case SeedType::SEED_SEASHROOM:      aRect = Rect(mX + 60,       mY,             230,                mHeight);               break;
     case SeedType::SEED_FUMESHROOM:
@@ -7980,6 +8052,11 @@ void Plant::PreloadPlantResources(SeedType theSeedType)
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_PROJECTILE, true);
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_TORNADO, true);
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_HIT, true);
+    }
+    else if (theSeedType == SeedType::SEED_LASER_BEAN)
+    {
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LASER_BEAN_BEAM, true);
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LASER_BEAN_HIT, true);
     }
     else if (theSeedType == SeedType::SEED_PEPPER_PULT)
     {

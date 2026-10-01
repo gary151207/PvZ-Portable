@@ -1937,6 +1937,11 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 					c.SyncInt32(thePlant.mBonkPunchCount);
 					c.SyncInt32(thePlant.mBonkUppercutCount);
 				});
+			if (thePlant.mSeedType == SeedType::SEED_LASER_BEAN)
+				AppendFieldWithSync(aOut, 104U, [&](PortableSaveContext& c){
+					c.SyncInt32(thePlant.mLaserBeanChargeTicks);
+					c.SyncInt32(thePlant.mLaserBeanBoostTicks);
+				});
 		},
 		[&](uint32_t aFieldId, const unsigned char* aData, size_t aSize, Plant& thePlant)
 		{
@@ -1968,6 +1973,12 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){
 					c.SyncInt32(thePlant.mBonkPunchCount);
 					c.SyncInt32(thePlant.mBonkUppercutCount);
+				});
+				break;
+			case 104U:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){
+					c.SyncInt32(thePlant.mLaserBeanChargeTicks);
+					c.SyncInt32(thePlant.mLaserBeanBoostTicks);
 				});
 				break;
 			default: break;

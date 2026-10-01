@@ -842,6 +842,7 @@ enum ProjectileType : int32_t
     PROJECTILE_BLOOMERANG,
     PROJECTILE_BLOOMERANG_TORNADO,
     PROJECTILE_PEPPER_PULT,
+    PROJECTILE_LASER_BEAN,
     NUM_PROJECTILES,
 };
 enum ReanimationType : uint32_t {
@@ -1042,6 +1043,9 @@ enum ReanimationType : uint32_t {
     REANIM_PEPPER_PULT_BLUE_BURN,
     REANIM_CELERY_STALKER,
     REANIM_CELERY_STALKER_EFFECT,
+    REANIM_LASER_BEAN,
+    REANIM_LASER_BEAN_BEAM,
+    REANIM_LASER_BEAN_HIT,
     NUM_REANIMS
 };
 enum ReanimLoopType : int32_t
@@ -1190,6 +1194,7 @@ enum SeedType : int32_t
     SEED_BLOOMERANG,                                 // 回旋镖射手（斗蛐蛐 2 专属，固定五阶）
     SEED_PEPPER_PULT,                                // 辣椒投手（斗蛐蛐 2 专属，固定四阶）
     SEED_CELERY_STALKER,                             // 潜伏芹菜（斗蛐蛐 2 专属，固定四阶）
+    SEED_LASER_BEAN,                                  // 激光豆（斗蛐蛐 2 专属，固定五阶）
     NUM_SEED_TYPES,
     NUM_SEEDS_IN_CHOOSER = 49,
     SEED_NONE = -1

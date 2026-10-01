@@ -207,6 +207,8 @@ public:
     int32_t                 mCarrotVolleyShotsFired = 0;
     int32_t                 mBonkPunchCount = 0;
     int32_t                 mBonkUppercutCount = 0;
+    int32_t                 mLaserBeanChargeTicks = 0;
+    int32_t                 mLaserBeanBoostTicks = 0;
     int32_t                 mGatlingScatterCountdown;
     int32_t                 mGatlingScatterChance;
     int32_t                 mScaredyShroomLaunchRate;
@@ -277,6 +279,7 @@ public:
     // 为什么不沿用 FindTargetAndFire：那是"起手"（决定开不开火、播动画、置 mShootingCounter），
     // 真正出弹是在动画末尾的 UpdateShooting 里，那时目标已经查不到了。
     void                    FireLaserPea();
+    void                    FireLaserBean();
     static Image*           GetImage(SeedType theSeedType);
     static int              GetCost(PacketType thePacketType, SeedType theImitaterType = SeedType::SEED_NONE);
     static std::string       GetNameString(SeedType theSeedType, SeedType theImitaterType = SeedType::SEED_NONE);

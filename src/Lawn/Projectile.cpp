@@ -69,7 +69,8 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_OAK_FROST_ARROW, 0, 390 },
 	{ ProjectileType::PROJECTILE_BLOOMERANG, 0, 60 },
 	{ ProjectileType::PROJECTILE_BLOOMERANG_TORNADO, 0, 60 },
-	{ ProjectileType::PROJECTILE_PEPPER_PULT, 0, 125 }
+	{ ProjectileType::PROJECTILE_PEPPER_PULT, 0, 125 },
+	{ ProjectileType::PROJECTILE_LASER_BEAN, 0, 0 }
 };
 
 Projectile::Projectile()
@@ -209,6 +210,16 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		aSporeReanim->mAnimRate = 30.0f;
 		aSporeReanim->SetFramesForLayer("anim_fly");
 		AttachReanim(mAttachmentID, aSporeReanim, 0.0f, 0.0f);
+		break;
+	}
+	case ProjectileType::PROJECTILE_LASER_BEAN:
+	{
+		Reanimation* aBeam = mApp->AddReanimation(mPosX, mPosY, mRenderOrder + 1,
+			ReanimationType::REANIM_LASER_BEAN_BEAM);
+		aBeam->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE;
+		aBeam->mAnimRate = 30.0f;
+		aBeam->SetFramesForLayer("anim_beam");
+		AttachReanim(mAttachmentID, aBeam, 0.0f, 0.0f);
 		break;
 	}
 	case ProjectileType::PROJECTILE_PEPPER_PULT:
@@ -2261,6 +2272,7 @@ void Projectile::Update()
 		mProjectileType == ProjectileType::PROJECTILE_PURPLE_FIRE_PEA ||
 		mProjectileType == ProjectileType::PROJECTILE_ELECTRIC_STAR ||
 		mProjectileType == ProjectileType::PROJECTILE_LASER_PEA ||
+		mProjectileType == ProjectileType::PROJECTILE_LASER_BEAN ||
 		mProjectileType == ProjectileType::PROJECTILE_SPORESHROOM ||
 		mProjectileType == ProjectileType::PROJECTILE_POISON_PEA ||
 		mProjectileType == ProjectileType::PROJECTILE_WIND_PEA ||
@@ -2329,6 +2341,12 @@ void Projectile::Update()
 		UpdateLaserPeaBeam();
 		return;
 	}
+	if (mProjectileType == ProjectileType::PROJECTILE_LASER_BEAN)
+	{
+		if (mProjectileAge >= 67)
+			Die();
+		return;
+	}
 	if (mProjectileType == ProjectileType::PROJECTILE_BLOOMERANG ||
 		mProjectileType == ProjectileType::PROJECTILE_BLOOMERANG_TORNADO)
 	{
@@ -2372,6 +2390,8 @@ void Projectile::Draw(Graphics* g)
 	case ProjectileType::PROJECTILE_LASER_PEA:
 		// 激光豌豆的光束：本体不画贴图。光束是"一道很长的线"，跟着弹丸渲染项画会被同层
 		// 后面渲染的僵尸盖住，所以统一交给 Board::Draw 顶层的 DrawAllLaserBeams 画。
+	case ProjectileType::PROJECTILE_LASER_BEAN:
+		// 激光豆的光束由附属 reanim 绘制，本体没有贴图。
 	case ProjectileType::PROJECTILE_SPORESHROOM:
 	case ProjectileType::PROJECTILE_POISON_PEA:
 	case ProjectileType::PROJECTILE_COCONUT:
@@ -2555,6 +2575,7 @@ void Projectile::DrawShadow(Graphics* g)
 		return;
 
 	case ProjectileType::PROJECTILE_LASER_PEA:
+	case ProjectileType::PROJECTILE_LASER_BEAN:
 		// 激光光束是空中的一道射线，没有落在地面上的实体，不画影子
 		return;
 		

@@ -1046,6 +1046,9 @@ enum ReanimationType : uint32_t {
     REANIM_LASER_BEAN,
     REANIM_LASER_BEAN_BEAM,
     REANIM_LASER_BEAN_HIT,
+    REANIM_POLEVAULTER_FOOTBALL,    // 橄榄撑杆跳僵尸：**独立的** reanim/Zombie_polevaulter_football.reanim
+                                    //（= 撑杆跳僵尸 reanim 的副本 + 逐帧跟随脑袋的橄榄球头盔轨道
+                                    //   zombie_football_helmet；见 scripts/gen-polevaulter-football-reanim.py）
     NUM_REANIMS
 };
 enum ReanimLoopType : int32_t
@@ -1509,6 +1512,7 @@ enum ZombieType : int32_t
     ZOMBIE_REDEYE_GARGANTUAR,
     ZOMBIE_DOOMSHROOM_HEAD,              // 毁灭菇头小丑僵尸（小丑僵尸 10% 概率转化）
     ZOMBIE_BOSS_CONHEAD_PEA,            // 路障射手僵尸（BOSS：路障盔+豌豆射手头，向植物喷射豌豆）
+    ZOMBIE_POLEVAULTER_FOOTBALL,        // 橄榄撑杆跳僵尸（旅行专属：撑杆跳僵尸 + 橄榄球头盔；头盔不给 50% 减伤）
     NUM_ZOMBIE_TYPES,
     ZOMBIE_CACHED_POLEVAULTER_WITH_POLE, 
     NUM_CACHED_ZOMBIE_TYPES

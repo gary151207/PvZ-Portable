@@ -251,7 +251,7 @@ bool CutScene::CanZombieGoInGridSpot(ZombieType theZombieType, int theGridX, int
 	if (Is2x2Zombie(theZombieType) || 
 		theZombieType == ZombieType::ZOMBIE_ZAMBONI || 
 		theZombieType == ZombieType::ZOMBIE_BOBSLED || 
-		theZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+		Zombie::IsPolevaulter(theZombieType))
 	{
 		if (theGridX == 0)
 		{

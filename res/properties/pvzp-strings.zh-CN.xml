@@ -22,6 +22,7 @@
 	<String id="PEATER_1_5_UPGRADE_READY">1.5发射手已就绪——点击它即可免费升级为双发射手！</String>
 	<String id="PEATER_1_5_UPGRADE_WAIT">还没到时间——还差 {TIME} 秒才能升级。</String>
 	<String id="BOSS_CONHEAD_PEA_ZOMBIE">路障射手僵尸</String>
+	<String id="POLE_VAULTING_FOOTBALL_ZOMBIE">橄榄撑杆跳僵尸</String>
 	<String id="ELECTRIC_GATLING_PEA">究极电能机枪射手</String>
 	<String id="ELECTRIC_GATLING_PEA_TOOLTIP">由机枪射手升级而成的究极形态：每一发都是电能豌豆（接触持续伤害、无限穿透）。其余机制与机枪射手完全一致。</String>
 	<String id="ELECTRIC_STARFRUIT">究极电能星星果</String>

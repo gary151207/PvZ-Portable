@@ -255,6 +255,10 @@ ReanimationParams gLawnReanimationArray[ReanimationType::NUM_REANIMS] = {
 	{ ReanimationType::REANIM_LASER_BEAN,                               "reanim/LaserBean.reanim",                1 << ReanimFlags::REANIM_NO_ATLAS },
 	{ ReanimationType::REANIM_LASER_BEAN_BEAM,                          "reanim/LaserBeanBeam.reanim",            1 << ReanimFlags::REANIM_NO_ATLAS },
 	{ ReanimationType::REANIM_LASER_BEAN_HIT,                           "reanim/LaserBeanHit.reanim",             1 << ReanimFlags::REANIM_NO_ATLAS },
+	// 橄榄撑杆跳僵尸：与 REANIM_POLEVAULTER 是**两个不同文件**（普通撑杆跳僵尸不能长出橄榄球头盔）。
+	// 骨架是撑杆跳僵尸的完整副本 + 头盔轨道，贴图直接写在文件里、无需运行期换图；标 REANIM_NO_ATLAS
+	// 让定义里的 mImage 始终是真实指针，与其它"独立 reanim"一致（头盔三段裂纹贴图会走 SetImageOverride）。
+	{ ReanimationType::REANIM_POLEVAULTER_FOOTBALL,                     "reanim/Zombie_polevaulter_football.reanim",       1 << ReanimFlags::REANIM_NO_ATLAS },
 };
 
 ReanimatorTransform::ReanimatorTransform() :

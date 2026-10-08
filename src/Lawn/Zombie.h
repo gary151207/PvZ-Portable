@@ -465,6 +465,9 @@ public:
     void                            SetupReanimForLostArm(unsigned int theDamageFlags);
     bool                            IsSquashTarget(Plant* theExcept);
     static /*inline*/ bool			IsZombotany(ZombieType theZombieType);
+    // 撑杆跳系列（ZOMBIE_POLEVAULTER + 橄榄撑杆跳僵尸 ZOMBIE_POLEVAULTER_FOOTBALL）：
+    // 除"本体血量 / 橄榄球头盔"以外的行为完全共用，所有撑杆跳特例都用这一个判定。
+    static /*inline*/ bool          IsPolevaulter(ZombieType theZombieType);
 };
 
 class ZombieDefinition

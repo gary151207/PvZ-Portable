@@ -46,7 +46,8 @@ const TravelPlantDef gTravelPlantDefs[] = {
 const int NUM_TRAVEL_PLANTS = sizeof(gTravelPlantDefs) / sizeof(gTravelPlantDefs[0]);
 
 const ZombieType gTravelZombieDefs[] = {
-    ZombieType::ZOMBIE_BOSS_CONHEAD_PEA,   // 路障射手僵尸：只在旅行路线第 11 轮的旗帜大波固定出怪
+    ZombieType::ZOMBIE_BOSS_CONHEAD_PEA,        // 路障射手僵尸：只在旅行路线第 11 轮的旗帜大波固定出怪
+    ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL,    // 橄榄撑杆跳僵尸：旅行路线第 5 轮起进池（撑杆跳僵尸 + 橄榄球头盔）
 };
 const int NUM_TRAVEL_ZOMBIES = sizeof(gTravelZombieDefs) / sizeof(gTravelZombieDefs[0]);
 

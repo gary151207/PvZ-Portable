@@ -121,10 +121,26 @@ _避免_：旅关卡、旅游关
 
 **旅行专属僵尸 (Travel-Only Zombie)**：
 只在旅行模式出场的僵尸类型，由 `gTravelZombieDefs` 登记、`IsTravelOnlyZombie()` 查询；
-当前只有 **路障射手僵尸**（`ZOMBIE_BOSS_CONHEAD_PEA`，见 **BOSS 大波**）。
-常规关卡默认不出；**斗蛐蛐**的随机僵尸池把它并进常规池等概率抽取（≈0.21 只/场，且每场至多 1 只），
-作为偶发的"旅行来客"。
+当前有 **路障射手僵尸**（`ZOMBIE_BOSS_CONHEAD_PEA`，见 **BOSS 大波**）与
+**橄榄撑杆跳僵尸**（`ZOMBIE_POLEVAULTER_FOOTBALL`，见 **橄榄撑杆跳僵尸**）。
+常规关卡默认不出；**斗蛐蛐**的随机僵尸池把它们并进常规池等概率抽取（≈0.21 只/场，且每场至多 1 只），
+作为偶发的"旅行来客"；它们还被 `gIceSandboxZombieTypes` 收录，于是**冰冻关沙盒的僵尸页**与
+**斗蛐蛐 2 的自选出怪面板**（共用同一张表）都能直接摆出来。
 _避免_：旅行僵尸、专属僵尸
+
+**橄榄撑杆跳僵尸 (Pole-Vaulting Football Zombie)**：
+旅行专属僵尸（`ZOMBIE_POLEVAULTER_FOOTBALL`）= **普通撑杆跳僵尸 + 橄榄球头盔**。
+- **行为**：与普通撑杆跳僵尸完全一致——所有撑杆跳特判统一走 `Zombie::IsPolevaulter()`
+  （助跑 / 撑杆跳 / 走路 / 啃食 / 掉杆 / 掉头 / 土豆地雷撑杆引雷……），
+  出怪价值、最早波数、出怪权重也都照抄普通撑杆跳僵尸。
+- **血量**：本体 **500**（撑杆跳僵尸本体）+ 橄榄球头盔 **1400**（`HELMTYPE_FOOTBALL` 一类防具），
+  **没有**橄榄球僵尸那 50% 减伤（那条减伤按僵尸类型写死，只认 `ZOMBIE_FOOTBALL`）。
+- **贴图**：独立 reanim `reanim/Zombie_polevaulter_football.reanim`（撑杆跳僵尸 reanim 的副本 +
+  一条逐帧跟随 `anim_head1` 的头盔轨道，由 `scripts/gen-polevaulter-football-reanim.py` 生成）。
+  轨道名必须是 `zombie_football_helmet`：掉头盔 / 三段裂纹贴图 / 磁力菇吸头盔这套通用逻辑
+  按名字操作 body reanim。脑袋掉了（或在 `anim_death` 段）头盔一起消失。
+- **解锁**：旅行 11 轮路线**第 5 轮**起与普通撑杆跳僵尸一起进**随轮解锁出怪池**，此后一直在。
+_避免_：橄榄球撑杆僵尸、头盔撑杆跳
 
 **旅行专属植物 (Travel-Only Plant)**：
 只出现在旅行关卡选卡器**页 1** 的植物，由 `TravelPlantDef` 表（`gTravelPlantDefs`）登记。
@@ -609,8 +625,8 @@ _避免_：出怪指数、波数翻倍
 
 **随轮解锁出怪池 (Per-Round Roster)**：
 参考无尽模式"池随阶段扩张"的做法，改成**确定性解锁表**（`Challenge::InitZombieWavesTravelJourney()`）：
-第 1 轮普通/路障 → 第 2 铁桶 → 第 3 读报 → 第 4 海豚 → 第 5 潜水+橄榄球 → 第 6 玩偶匣 → 第 7 扶梯 →
-第 8 冰车 → 第 9 蹦极（旗帜波限定）→ 第 10 舞王+伽刚特尔 → 第 11 红眼伽刚特尔。
+第 1 轮普通/路障 → 第 2 铁桶 → 第 3 读报 → 第 4 海豚 → 第 5 潜水+橄榄球+撑杆跳+橄榄撑杆跳 →
+第 6 玩偶匣 → 第 7 扶梯 → 第 8 冰车 → 第 9 蹦极（旗帜波限定）→ 第 10 舞王+伽刚特尔 → 第 11 红眼伽刚特尔。
 同时沿用无尽模式的**出怪权重曲线**与伽刚特尔/红眼每波上限。
 _避免_：出怪表、僵尸池
 
@@ -637,8 +653,9 @@ _避免_：继承植物、关卡继承
 **BOSS 大波 (Boss Flag Wave)**：
 第 **11 轮**的**第一大波**与**第二大波**各**固定出怪**一支**路障射手僵尸**
 （`ZOMBIE_BOSS_CONHEAD_PEA`，见 `2026-09-10-boss-conhead-pea-design.md`）。
-固定出怪绕过点数与出怪池，故 BOSS 不进 `mZombieAllowed`；`InitZombieWavesSurvival()` 同时排除该类型，
-避免它在生存/旅行模式里被随机抽中。
+固定出怪绕过点数与出怪池，故 BOSS 不进 `mZombieAllowed`；`InitZombieWavesSurvival()` 同时排除**全部
+旅行专属僵尸**（`IsTravelOnlyZombie()`，含路障射手僵尸与橄榄撑杆跳僵尸），
+避免它们在生存/无尽模式里被随机抽中。
 _避免_：BOSS 波、首领波
 
 ### 关系

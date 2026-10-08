@@ -79,6 +79,9 @@ ZombieDefinition gZombieDefs[NUM_ZOMBIE_TYPES] = {
     { ZOMBIE_REDEYE_GARGANTUAR, REANIM_GARGANTUAR,          10,     48,     15,     6000,   "REDEYED_GARGANTUAR" },
     { ZOMBIE_DOOMSHROOM_HEAD,   REANIM_JACKINTHEBOX,        3,      31,     10,     1000,   "DOOMSHROOM_HEAD_ZOMBIE" },
     { ZOMBIE_BOSS_CONHEAD_PEA,  REANIM_ZOMBIE,              10,     99,     1,      3000,   "BOSS_CONHEAD_PEA_ZOMBIE" },
+    // 橄榄撑杆跳僵尸：旅行专属（mStartingLevel=99 + gZombieAllowedLevels 全 0 → 冒险关永不出现）。
+    // 出怪价值/权重/最早波数与普通撑杆跳僵尸完全一致，只有血量（本体 500 + 头盔 1400）与头盔不同。
+    { ZOMBIE_POLEVAULTER_FOOTBALL, REANIM_POLEVAULTER_FOOTBALL, 2,  99,     5,      2000,   "POLE_VAULTING_FOOTBALL_ZOMBIE" },
 };
 
 static ZombieType gBossZombieList[] = {
@@ -359,6 +362,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     }
 
     case ZombieType::ZOMBIE_POLEVAULTER:
+    case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
         mBodyHealth = 500;
         mAnimTicksPerFrame = 6;
         mZombiePhase = ZombiePhase::PHASE_POLEVAULTER_PRE_VAULT;
@@ -377,6 +381,16 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         else
         {
             mZombieAttackRect = Rect(-29, 0, 70, 115);
+        }
+        if (theType == ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL)
+        {
+            // 橄榄撑杆跳僵尸：撑杆跳僵尸 + 橄榄球头盔（一类防具 1400 血）。
+            // 头盔用通用的 HELMTYPE_FOOTBALL：击毁掉头盔、三段裂纹贴图、磁力菇吸取头盔
+            // 全部走既有逻辑；头盔挡在脑袋前面，所以隐藏撑杆跳僵尸自己的头发/发带。
+            // 注意这里**不**给 ZOMBIE_FOOTBALL 的 50% 减伤（那是按僵尸类型判定的）。
+            ReanimShowPrefix("anim_hair", RENDER_GROUP_HIDDEN);
+            mHelmType = HelmType::HELMTYPE_FOOTBALL;
+            mHelmHealth = 1400;
         }
         break;
 
@@ -3758,7 +3772,7 @@ void Zombie::DropFlag()
 
 void Zombie::DropPole()
 {
-    if (mZombieType != ZombieType::ZOMBIE_POLEVAULTER)
+    if (!Zombie::IsPolevaulter(mZombieType))
         return;
 
     ReanimShowPrefix("Zombie_polevaulter_innerarm", RENDER_GROUP_HIDDEN);
@@ -3786,6 +3800,12 @@ void Zombie::SetupReanimForLostHead()
     ReanimShowPrefix("anim_head", RENDER_GROUP_HIDDEN);
     ReanimShowPrefix("anim_hair", RENDER_GROUP_HIDDEN);
     ReanimShowPrefix("anim_tongue", RENDER_GROUP_HIDDEN);
+    // 橄榄撑杆跳僵尸：头盔是脑袋之外的一条独立轨道（zombie_football_helmet），
+    // 头掉了必须跟着藏起来，否则会留下一个悬在空中的头盔。
+    if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL)
+    {
+        ReanimShowPrefix("zombie_football_helmet", RENDER_GROUP_HIDDEN);
+    }
 }
 
 // GOTY @Patoke: 0x53A1DB
@@ -3852,7 +3872,7 @@ void Zombie::DropHead(unsigned int theDamageFlags)
         ReanimShowPrefix("hat", RENDER_GROUP_HIDDEN);
         aEffect = ParticleEffect::PARTICLE_ZOMBIE_BALLOON_HEAD;
     }
-    else if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+    else if (Zombie::IsPolevaulter(mZombieType))
     {
         DropPole();
     }
@@ -3894,7 +3914,7 @@ void Zombie::DropHead(unsigned int theDamageFlags)
         {
             aParticle->OverrideImage(nullptr, IMAGE_ZOMBIEFOOTBALLHEAD);
         }
-        else if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+        else if (Zombie::IsPolevaulter(mZombieType))
         {
             aParticle->OverrideImage(nullptr, IMAGE_ZOMBIEPOLEVAULTERHEAD);
         }
@@ -3990,6 +4010,7 @@ void Zombie::SetupReanimForLostArm(unsigned int theDamageFlags)
         ReanimShowTrack("Zombie_paper_leftarm_lower", RENDER_GROUP_HIDDEN);
         break;
     case ZombieType::ZOMBIE_POLEVAULTER:
+    case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
         ReanimShowTrack("Zombie_polevaulter_outerarm_lower", RENDER_GROUP_HIDDEN);
         ReanimShowTrack("Zombie_outerarm_hand", RENDER_GROUP_HIDDEN);
         break;
@@ -4031,6 +4052,7 @@ void Zombie::SetupReanimForLostArm(unsigned int theDamageFlags)
             aBodyReanim->SetImageOverride("Zombie_paper_leftarm_upper", IMAGE_REANIM_ZOMBIE_PAPER_LEFTARM_UPPER2);
             break;
         case ZombieType::ZOMBIE_POLEVAULTER:
+        case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
             GetTrackPosition("Zombie_polevaulter_outerarm_lower", aPosX, aPosY);
             aBodyReanim->SetImageOverride("Zombie_polevaulter_outerarm_upper", IMAGE_REANIM_ZOMBIE_POLEVAULTER_OUTERARM_UPPER2);
             break;
@@ -4150,6 +4172,7 @@ void Zombie::SetupReanimForLostArm(unsigned int theDamageFlags)
                 aParticle->OverrideImage(nullptr, IMAGE_ZOMBIEDIGGERARM);
                 break;
             case ZombieType::ZOMBIE_POLEVAULTER:
+            case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
             case ZombieType::ZOMBIE_BALLOON:
             case ZombieType::ZOMBIE_DOLPHIN_RIDER:
             case ZombieType::ZOMBIE_POGO:
@@ -4752,7 +4775,7 @@ void Zombie::UpdateActions()
         UpdateZombieChimney();
     }
 
-    if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+    if (Zombie::IsPolevaulter(mZombieType))
     {
         UpdateZombiePolevaulter();
     }
@@ -4848,7 +4871,7 @@ void Zombie::CheckForBoardEdge()
     }
 
     int aEdgeX = BOARD_EDGE;
-    if (mZombieType == ZombieType::ZOMBIE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+    if (mZombieType == ZombieType::ZOMBIE_GARGANTUAR || mZombieType == ZombieType::ZOMBIE_REDEYE_GARGANTUAR || Zombie::IsPolevaulter(mZombieType))
     {
         aEdgeX = -150;
     }
@@ -5022,7 +5045,7 @@ bool Zombie::HasYuckyFaceImage()
         mZombieType == ZombieType::ZOMBIE_DANCER || 
         mZombieType == ZombieType::ZOMBIE_BACKUP_DANCER || 
         mZombieType == ZombieType::ZOMBIE_NEWSPAPER || 
-        mZombieType == ZombieType::ZOMBIE_POLEVAULTER;
+        Zombie::IsPolevaulter(mZombieType);
 }
 
 void Zombie::ShowYuckyFace(bool theShow)
@@ -5317,7 +5340,7 @@ void Zombie::Animate()
         {
             float aLeftHandTime = 0.14f;
             float aRightHandTime = 0.68f;
-            if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+            if (Zombie::IsPolevaulter(mZombieType))
             {
                 aLeftHandTime = 0.38f;
                 aRightHandTime = 0.8f;
@@ -6372,6 +6395,7 @@ void Zombie::GetDrawPos(ZombieDrawPosition& theDrawPos)
         theDrawPos.mImageOffsetY += 17.0f;
         break;
     case ZombieType::ZOMBIE_POLEVAULTER:
+    case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
         theDrawPos.mImageOffsetX -= 6.0f;
         theDrawPos.mImageOffsetY -= 11.0f;
         break;
@@ -7309,7 +7333,7 @@ void Zombie::UpdateAnimSpeed()
 
     if (mIsEating)
     {
-        if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER || mZombieType == ZombieType::ZOMBIE_BALLOON || mZombieType == ZombieType::ZOMBIE_IMP || 
+        if (Zombie::IsPolevaulter(mZombieType) || mZombieType == ZombieType::ZOMBIE_BALLOON || mZombieType == ZombieType::ZOMBIE_IMP || 
             mZombieType == ZombieType::ZOMBIE_DIGGER || mZombieType == ZombieType::ZOMBIE_JACK_IN_THE_BOX || mZombieType == ZombieType::ZOMBIE_SNORKEL || 
             mZombieType == ZombieType::ZOMBIE_YETI)
         {
@@ -8530,7 +8554,12 @@ void Zombie::DropHelm(unsigned int theDamageFlags)
     {
         GetTrackPosition("zombie_football_helmet", aPosX, aPosY);
         ReanimShowPrefix("zombie_football_helmet", RENDER_GROUP_HIDDEN);
-        ReanimShowPrefix("anim_hair", RENDER_GROUP_NORMAL);
+        // 脑袋已经掉了就别把头发画回来（蓝火/毒液是直接打本体的，可以在头盔还在时先掉头；
+        // 橄榄撑杆跳僵尸靠这条路径尤其容易走到"没脑袋但还戴着橄榄球头盔"）。
+        if (mHasHead)
+        {
+            ReanimShowPrefix("anim_hair", RENDER_GROUP_NORMAL);
+        }
         aEffect = ParticleEffect::PARTICLE_ZOMBIE_HELMET;
     }
     else if (mHelmType == HelmType::HELMTYPE_DIGGER)
@@ -9170,6 +9199,14 @@ bool Zombie::IsZombotany(ZombieType theZombieType)
         theZombieType == ZombieType::ZOMBIE_SQUASH_HEAD;
 }
 
+// 撑杆跳系列：普通撑杆跳僵尸与橄榄撑杆跳僵尸共用全部行为，只有血量与橄榄球头盔不同。
+bool Zombie::IsPolevaulter(ZombieType theZombieType)
+{
+    return
+        theZombieType == ZombieType::ZOMBIE_POLEVAULTER ||
+        theZombieType == ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL;
+}
+
 bool Zombie::ZombieTypeCanGoInPool(ZombieType theZombieType)
 {
     return 
@@ -9517,7 +9554,7 @@ void Zombie::MowDown()
     {
         DropFlag();
     }
-    else if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+    else if (Zombie::IsPolevaulter(mZombieType))
     {
         DropPole();
     }
@@ -10046,6 +10083,7 @@ void Zombie::UpdateDeath()
             break;
 
         case ZombieType::ZOMBIE_POLEVAULTER:
+        case ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL:
             aFallTime = 0.68f;
             break;
 
@@ -10323,7 +10361,7 @@ void Zombie::DrawShadow(Graphics* g)
             aShadowOffsetX += 29.0f;
         }
     }
-    else if (mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+    else if (Zombie::IsPolevaulter(mZombieType))
     {
         if (IsWalkingBackwards())
         {
@@ -10620,7 +10658,7 @@ void Zombie::WalkIntoHouse()
         }
 
         Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
-        if (aBodyReanim && aBodyReanim->TrackExists("anim_idle") && mZombieType != ZombieType::ZOMBIE_POLEVAULTER)
+        if (aBodyReanim && aBodyReanim->TrackExists("anim_idle") && !Zombie::IsPolevaulter(mZombieType))
         {
             PlayZombieReanim("anim_idle", ReanimLoopType::REANIM_LOOP, 0, 15.0f);
         }

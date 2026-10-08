@@ -1942,6 +1942,8 @@ namespace
 	};
 	// 僵尸页：收录可以作为敌方放到草地战斗的常规僵尸
 	//（排除 BOSS/伴舞/雪橇/潜水/海豚/雪人/僵尸植物头/毁灭菇头等特殊生成类型）
+	// 这张表**同时**是斗蛐蛐 2 的自选出怪池（`CricketFight2StartBattle()`），
+	// 所以往这里加一种僵尸 = 冰冻关沙盒与斗蛐蛐 2 一起可用。
 	constexpr ZombieType gIceSandboxZombieTypes[] = {
 		ZombieType::ZOMBIE_NORMAL, ZombieType::ZOMBIE_TRAFFIC_CONE, ZombieType::ZOMBIE_POLEVAULTER,
 		ZombieType::ZOMBIE_PAIL, ZombieType::ZOMBIE_NEWSPAPER, ZombieType::ZOMBIE_DOOR,
@@ -1950,6 +1952,8 @@ namespace
 		ZombieType::ZOMBIE_LADDER, ZombieType::ZOMBIE_CATAPULT, ZombieType::ZOMBIE_GARGANTUAR,
 		ZombieType::ZOMBIE_IMP, ZombieType::ZOMBIE_ZAMBONI, ZombieType::ZOMBIE_REDEYE_GARGANTUAR,
 		ZombieType::ZOMBIE_FLAG, ZombieType::ZOMBIE_BOSS_CONHEAD_PEA,
+		// 旅行专属僵尸（和路障射手僵尸一样，沙盒/录制里可以直接摆出来）
+		ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL,
 	};
 	// 旅行页：只有旅行模式（GAMEMODE_CHALLENGE_TRAVEL_*）才能拥有/使用的专属植物
 	constexpr SeedType gIceSandboxTravelSeeds[] = {
@@ -1980,7 +1984,7 @@ namespace
 	constexpr int ICE_PANEL_TOP = 20;
 	constexpr int ICE_PANEL_W = 680;
 	constexpr int ICE_PANEL_H = 560;
-	constexpr int ICE_GRID_COLS = 7;   // 7 列网格：植物页(41)占 6 行，僵尸页(19)占 3 行
+	constexpr int ICE_GRID_COLS = 7;   // 7 列网格：植物页(41)占 6 行，僵尸页(21)占 3 行
 	constexpr int ICE_CELL_W = 92;     // 每格宽
 	constexpr int ICE_CELL_H = 72;     // 每格高（可容纳 50x70 卡面）
 	constexpr int ICE_GRID_LEFT = ICE_PANEL_LEFT + 24;
@@ -2362,7 +2366,7 @@ namespace
 	constexpr int CG2_PANEL_TOP = 20;
 	constexpr int CG2_PANEL_W = 680;
 	constexpr int CG2_PANEL_H = 560;
-	constexpr int CG2_GRID_COLS = 7;    // 7 列网格：20 种僵尸占 3 行
+	constexpr int CG2_GRID_COLS = 7;    // 7 列网格：21 种僵尸占 3 行
 	constexpr int CG2_CELL_W = 92;
 	constexpr int CG2_CELL_H = 72;
 	constexpr int CG2_GRID_LEFT = CG2_PANEL_LEFT + 24;
@@ -10894,6 +10898,12 @@ void Board::KeyChar(char theChar)
 	if (theChar == 'p')
 	{
 		AddZombie(ZombieType::ZOMBIE_POLEVAULTER, Zombie::ZOMBIE_WAVE_DEBUG);
+		return;
+	}
+	if (theChar == 'v')
+	{
+		// 橄榄撑杆跳僵尸是旅行专属，正常要打到第 5 轮才看得到；调试键直接放一只。
+		AddZombie(ZombieType::ZOMBIE_POLEVAULTER_FOOTBALL, Zombie::ZOMBIE_WAVE_DEBUG);
 		return;
 	}
 	if (theChar == 'P')

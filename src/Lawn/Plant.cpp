@@ -3511,7 +3511,10 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
         theZombie->mHelmType = HelmType::HELMTYPE_NONE;
         theZombie->GetTrackPosition("zombie_football_helmet", aMagnetItem->mPosX, aMagnetItem->mPosY);
         theZombie->ReanimShowPrefix("zombie_football_helmet", RENDER_GROUP_HIDDEN);
-        theZombie->ReanimShowPrefix("anim_hair", RENDER_GROUP_NORMAL);
+        if (theZombie->mHasHead)
+        {
+            theZombie->ReanimShowPrefix("anim_hair", RENDER_GROUP_NORMAL);
+        }
 
         aMagnetItem->mPosX += 37.0f;
         aMagnetItem->mPosY -= 60.0f;
@@ -7601,7 +7604,7 @@ Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
                     continue;
                 }
 
-                if (aZombie->mZombieType == ZombieType::ZOMBIE_POLEVAULTER)
+                if (Zombie::IsPolevaulter(aZombie->mZombieType))
                 {
                     aAttackRect.mX += 40;
                     aAttackRect.mWidth -= 40;  // 原版经典土豆地雷 Bug 及“四撑杆引雷”的原理

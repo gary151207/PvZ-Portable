@@ -282,6 +282,7 @@ ZombieAllowedLevels gZombieAllowedLevels[NUM_ZOMBIE_TYPES] = {
 	{ ZOMBIE_REDEYE_GARGANTUAR, {0} },
 	{ ZOMBIE_DOOMSHROOM_HEAD, {0} },
 	{ ZOMBIE_BOSS_CONHEAD_PEA, {0} },
+	{ ZOMBIE_POLEVAULTER_FOOTBALL, {0} },   // 橄榄撑杆跳僵尸：旅行专属，冒险关全 0（永不出现）
 };
 
 SeedType gArtChallengeWallnut[MAX_GRID_SIZE_Y][MAX_GRID_SIZE_X] = {
@@ -2567,7 +2568,8 @@ void Challenge::InitZombieWavesSurvival()
 		if (mApp->IsSurvivalNormal(mApp->mGameMode) && aRandZombie > ZOMBIE_SNORKEL)								continue;
 		if (mBoard->IsZombieTypeSpawnedOnly(aRandZombie) || Zombie::IsZombotany(aRandZombie) ||
 			aRandZombie == ZOMBIE_DUCKY_TUBE || aRandZombie == ZOMBIE_YETI || aRandZombie == ZOMBIE_DOOMSHROOM_HEAD ||
-			aRandZombie == ZOMBIE_BOSS_CONHEAD_PEA)										continue;
+			// 旅行专属僵尸（含橄榄撑杆跳僵尸）不进生存模式的随机出怪池
+			IsTravelOnlyZombie(aRandZombie))									continue;
 
 		mBoard->mZombieAllowed[aRandZombie] = true;
 		aCapacity--;
@@ -2589,6 +2591,9 @@ void Challenge::InitZombieWavesTravelJourney()
 	if (aRound >= 4)  aList[ZOMBIE_DOLPHIN_RIDER] = true;
 	if (aRound >= 5)  aList[ZOMBIE_SNORKEL] = true;
 	if (aRound >= 5)  aList[ZOMBIE_FOOTBALL] = true;
+	// 第 5 轮起撑杆跳僵尸进池，此后一直在（橄榄撑杆跳僵尸同期解锁，是它的橄榄球头盔版）
+	if (aRound >= 5)  aList[ZOMBIE_POLEVAULTER] = true;
+	if (aRound >= 5)  aList[ZOMBIE_POLEVAULTER_FOOTBALL] = true;
 	if (aRound >= 6)  aList[ZOMBIE_JACK_IN_THE_BOX] = true;
 	if (aRound >= 7)  aList[ZOMBIE_LADDER] = true;
 	if (aRound >= 8)  aList[ZOMBIE_ZAMBONI] = true;

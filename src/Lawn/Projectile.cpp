@@ -70,7 +70,9 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_BLOOMERANG, 0, 60 },
 	{ ProjectileType::PROJECTILE_BLOOMERANG_TORNADO, 0, 60 },
 	{ ProjectileType::PROJECTILE_PEPPER_PULT, 0, 125 },
-	{ ProjectileType::PROJECTILE_LASER_BEAN, 0, 0 }
+	{ ProjectileType::PROJECTILE_LASER_BEAN, 0, 0 },
+	{ ProjectileType::PROJECTILE_LIGHTNING_REED, 0, 0 },
+	{ ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN, 0, 0 }
 };
 
 Projectile::Projectile()
@@ -210,6 +212,18 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		aSporeReanim->mAnimRate = 30.0f;
 		aSporeReanim->SetFramesForLayer("anim_fly");
 		AttachReanim(mAttachmentID, aSporeReanim, 0.0f, 0.0f);
+		break;
+	}
+	case ProjectileType::PROJECTILE_LIGHTNING_REED:
+	case ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN:
+	{
+		Reanimation* aBolt = mApp->AddReanimation(0, 0, 0,
+			mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN
+			? ReanimationType::REANIM_LIGHTNING_REED_CHAIN : ReanimationType::REANIM_LIGHTNING_REED_BOLT);
+		aBolt->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD;
+		aBolt->mAnimRate = 30.0f;
+		aBolt->SetFramesForLayer("anim_bolt");
+		AttachReanim(mAttachmentID, aBolt, 0, 0);
 		break;
 	}
 	case ProjectileType::PROJECTILE_LASER_BEAN:
@@ -1363,6 +1377,9 @@ unsigned int Projectile::GetDamageFlags(Zombie* theZombie)
 		SetBit(aDamageFlags, static_cast<int>(DamageFlags::DAMAGE_FREEZE), true);
 	}
 
+	if (mProjectileType == ProjectileType::PROJECTILE_FIREPEA_RED ||
+		mProjectileType == ProjectileType::PROJECTILE_ELECTRIC_STAR)
+		SetBit(aDamageFlags, DamageFlags::DAMAGE_ELECTRIC, true);
 	return aDamageFlags;
 }
 
@@ -2341,6 +2358,15 @@ void Projectile::Update()
 		UpdateLaserPeaBeam();
 		return;
 	}
+	if (mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED ||
+		mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN)
+	{
+		if (mProjectileAge >= 47)
+			Die();
+		else
+			AttachmentUpdateAndMove(mAttachmentID, 0.0f, 0.0f);
+		return;
+	}
 	if (mProjectileType == ProjectileType::PROJECTILE_LASER_BEAN)
 	{
 		if (mProjectileAge >= 67)
@@ -2360,8 +2386,38 @@ void Projectile::Update()
 	AttachmentUpdateAndMove(mAttachmentID, mPosX, mPosY + mPosZ);
 }
 
+// The generated bolt spans x=0..150 and y=0. All rendering is visual only.
+void Projectile::DrawLightningReedSegment(Graphics* g, Reanimation* theReanim,
+    float theFromX, float theFromY, float theToX, float theToY)
+{
+    const float aDX = theToX - theFromX, aDY = theToY - theFromY;
+    const float aLength = sqrt(aDX * aDX + aDY * aDY);
+    if (aLength < 0.01f)
+        return;
+    const SexyTransform2D aPrevious = theReanim->mOverlayMatrix;
+    TodScaleRotateTransformMatrix(theReanim->mOverlayMatrix, theFromX, theFromY,
+        -atan2(aDY, aDX), aLength / 150.0f, 1.0f);
+    theReanim->Draw(g);
+    theReanim->mOverlayMatrix = aPrevious;
+}
+
+void Projectile::DrawAllLightningReedBolts(Board* theBoard, Graphics* g)
+{
+    Projectile* aBolt = nullptr;
+    while (theBoard->IterateProjectiles(aBolt))
+        if (aBolt->mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED ||
+            aBolt->mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN)
+            if (Reanimation* aReanim = FindReanimAttachment(aBolt->mAttachmentID))
+                DrawLightningReedSegment(g, aReanim,
+                    aBolt->mPosX + theBoard->mX, aBolt->mPosY + theBoard->mY,
+                    aBolt->mVelX + theBoard->mX, aBolt->mVelY + theBoard->mY);
+}
+
 void Projectile::Draw(Graphics* g)
 {
+    if (mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED ||
+        mProjectileType == ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN)
+        return; // Drawn once in Board's overlay, after all zombie bodies.
 	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
 
 	Image* aImage = nullptr;
@@ -2574,6 +2630,8 @@ void Projectile::DrawShadow(Graphics* g)
 		// 钉在僵尸身上（或正在追踪）的电能星星不画地面影子
 		return;
 
+	case ProjectileType::PROJECTILE_LIGHTNING_REED:
+	case ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN:
 	case ProjectileType::PROJECTILE_LASER_PEA:
 	case ProjectileType::PROJECTILE_LASER_BEAN:
 		// 激光光束是空中的一道射线，没有落在地面上的实体，不画影子

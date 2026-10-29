@@ -28,6 +28,7 @@
 
 class Plant;
 class Zombie;
+class Reanimation;
 namespace Sexy
 {
     class Graphics;
@@ -122,6 +123,8 @@ public:
 
     void                    ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType);
     void                    Update();
+    static void             DrawLightningReedSegment(Graphics* g, Reanimation* theReanim, float theFromX, float theFromY, float theToX, float theToY);
+    static void             DrawAllLightningReedBolts(Board* theBoard, Graphics* g);
     void                    Draw(Graphics* g);
     void                    DrawShadow(Graphics* g);
     void                    Die();

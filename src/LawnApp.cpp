@@ -2797,6 +2797,7 @@ bool LawnApp::HasSeedType(SeedType theSeedType)
 		       theSeedType == SeedType::SEED_BLOOMERANG ||
 		       theSeedType == SeedType::SEED_PEPPER_PULT ||
 		       theSeedType == SeedType::SEED_CELERY_STALKER ||
+		       theSeedType == SeedType::SEED_LIGHTNING_REED ||
 		       theSeedType == SeedType::SEED_LASER_BEAN || IsTravelOnlySeed(theSeedType);
 	}
 
@@ -2854,6 +2855,7 @@ bool LawnApp::HasSeedType(SeedType theSeedType)
 	case SeedType::SEED_BLOOMERANG:
 	case SeedType::SEED_PEPPER_PULT:
 	case SeedType::SEED_CELERY_STALKER:
+	case SeedType::SEED_LIGHTNING_REED:
 	case SeedType::SEED_LASER_BEAN:
 		return false;                       // 首版仅斗蛐蛐 2 可选
 	default:

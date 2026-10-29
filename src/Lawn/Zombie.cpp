@@ -139,6 +139,11 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mPoisonPeaStacks = 0;
     mPoisonPeaTicks = 0;
     mPoisonPeaPulseTicks = 0;
+    mLightningReedStunTicks = 0;
+    mLightningReedChainTicks = 0;
+    for (ZombieID& aID : mLightningReedMembers)
+        aID = ZombieID::ZOMBIEID_NULL;
+    mLightningReedChainReanimID = ReanimationID::REANIMATIONID_NULL;
     mLotusStunTicks = 0;
     mBonkFloatTicks = 0;
     mBloomerangSpinTicks = 0;
@@ -4435,6 +4440,13 @@ void Zombie::UpdateZombieWalking()
         else if (aBodyReanim->TrackExists("_ground"))
         {
             aSpeed = aBodyReanim->GetTrackVelocity("_ground") * mScaleZombie;
+            if (mLightningReedChainTicks > 0)
+            {
+                // Track velocity already includes cold/poison's animation slowdown.
+                // Apply only the remaining movement factor; chains leave action rates alone.
+                const float aAnimSlowFactor = (IsMovingAtChilledSpeed() || mPoisonPeaTicks > 0) ? 0.5f : 1.0f;
+                aSpeed *= GetMovementSlowFactor() / aAnimSlowFactor;
+            }
         }
         else
         {
@@ -4953,6 +4965,7 @@ void Zombie::UpdatePlaying()
             UpdateAnimSpeed();
         }
     }
+    UpdateLightningReed();
     UpdatePoisonPea();
     UpdatePepperBurn();
     if (IsDeadOrDying())
@@ -4962,6 +4975,8 @@ void Zombie::UpdatePlaying()
         mBloomerangSpinTicks = 0;
         return;
     }
+    if (mMindControlled)
+        mLightningReedStunTicks = 0;
     if (mLotusStunTicks > 0 && --mLotusStunTicks == 0)
         UpdateAnimSpeed();
     if (mBonkFloatTicks > 0 && --mBonkFloatTicks == 0)
@@ -6125,7 +6140,7 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
         aExtraAdditiveColor = aColorOverride;
         aEnableExtraAdditiveDraw = true;
     }
-    else if (mLotusStunTicks > 0)
+    else if (mLotusStunTicks > 0 || mLightningReedStunTicks > 0)
     {
         aColorOverride = Color(80, 190, 225, aFadeAlpha);
         aExtraAdditiveColor = aColorOverride;
@@ -7077,9 +7092,167 @@ void Zombie::CheckSquish(ZombieAttackType theAttackType)
     }
 }
 
+
+bool Zombie::CanReceiveLightningReedControl()
+{
+    const Rect aRect = GetZombieRect();
+    return aRect.mX < BOARD_WIDTH && aRect.mX + aRect.mWidth > 0 &&
+        IsOnBoard() && EffectedByDamage(1U) && mHasHead && CanBeFrozen() && !IsFlying() &&
+        mZombieHeight == ZombieHeight::HEIGHT_ZOMBIE_NORMAL && !IsTangleKelpTarget() &&
+        !IsBobsledTeamWithSled() && mZombieType != ZombieType::ZOMBIE_ZAMBONI &&
+        mZombieType != ZombieType::ZOMBIE_CATAPULT && mZombieType != ZombieType::ZOMBIE_BOSS &&
+        mZombieType != ZombieType::ZOMBIE_BOSS_CONHEAD_PEA;
+}
+
+void Zombie::ApplyLightningReedStun()
+{
+    if (!CanReceiveLightningReedControl())
+        return;
+    mLightningReedStunTicks = 100;
+    UpdateAnimSpeed();
+}
+
+void Zombie::ClearLightningReedChain(bool theWholeGroup)
+{
+    if (!mBoard || mLightningReedChainTicks <= 0)
+    {
+        mLightningReedChainTicks = 0;
+        for (ZombieID& aID : mLightningReedMembers)
+            aID = ZombieID::ZOMBIEID_NULL;
+        mApp->RemoveReanimation(mLightningReedChainReanimID);
+        mLightningReedChainReanimID = ReanimationID::REANIMATIONID_NULL;
+        return;
+    }
+    const ZombieID aSelf = mBoard->ZombieGetID(this);
+    for (ZombieID aID : mLightningReedMembers)
+    {
+        Zombie* aMember = mBoard->ZombieTryToGet(aID);
+        if (!aMember || aMember == this)
+            continue;
+        if (theWholeGroup)
+        {
+            aMember->mLightningReedChainTicks = 0;
+            for (ZombieID& aPeer : aMember->mLightningReedMembers)
+                aPeer = ZombieID::ZOMBIEID_NULL;
+            mApp->RemoveReanimation(aMember->mLightningReedChainReanimID);
+            aMember->mLightningReedChainReanimID = ReanimationID::REANIMATIONID_NULL;
+        }
+        else
+            for (ZombieID& aPeer : aMember->mLightningReedMembers)
+                if (aPeer == aSelf)
+                    aPeer = ZombieID::ZOMBIEID_NULL;
+    }
+    mLightningReedChainTicks = 0;
+    for (ZombieID& aPeer : mLightningReedMembers)
+        aPeer = ZombieID::ZOMBIEID_NULL;
+    mApp->RemoveReanimation(mLightningReedChainReanimID);
+    mLightningReedChainReanimID = ReanimationID::REANIMATIONID_NULL;
+}
+
+void Zombie::ValidateLightningReedChain()
+{
+    if (mLightningReedChainTicks <= 0)
+        return;
+    if (!CanReceiveLightningReedControl())
+    {
+        ClearLightningReedChain(false);
+        return;
+    }
+    // Validate full IDs, reciprocal membership and uniqueness (also after loading).
+    const ZombieID aSelf = mBoard->ZombieGetID(this);
+    bool aHasSelf = false;
+    for (int i = 0; i < 3; ++i)
+    {
+        ZombieID& aID = mLightningReedMembers[i];
+        Zombie* aPeer = mBoard->ZombieTryToGet(aID);
+        bool aValid = aPeer && aPeer->mLightningReedChainTicks > 0 && aPeer->CanReceiveLightningReedControl();
+        bool aReciprocal = false;
+        if (aValid)
+            for (ZombieID aPeerID : aPeer->mLightningReedMembers)
+                aReciprocal |= aPeerID == aSelf;
+        for (int j = 0; j < i; ++j)
+            if (mLightningReedMembers[j] == aID)
+                aValid = false;
+        if (!aValid || !aReciprocal)
+            aID = ZombieID::ZOMBIEID_NULL;
+        aHasSelf |= aID == aSelf;
+    }
+    if (!aHasSelf)
+    {
+        ClearLightningReedChain(false);
+        return;
+    }
+}
+
+void Zombie::UpdateLightningReed()
+{
+    if (mLightningReedStunTicks > 0)
+    {
+        if (!CanReceiveLightningReedControl())
+            mLightningReedStunTicks = 0;
+        else
+            --mLightningReedStunTicks;
+        if (mLightningReedStunTicks == 0)
+            UpdateAnimSpeed();
+    }
+    if (mLightningReedChainTicks <= 0)
+        return;
+    if (!CanReceiveLightningReedControl() || mLightningReedChainTicks == 1)
+    {
+        ClearLightningReedChain(false);
+        return;
+    }
+    --mLightningReedChainTicks;
+    ValidateLightningReedChain();
+    if (mLightningReedChainTicks <= 0)
+        return;
+    Reanimation* aChain = mApp->ReanimationTryToGet(mLightningReedChainReanimID);
+    if (!aChain)
+    {
+        aChain = mApp->AddReanimation(0, 0, 0, ReanimationType::REANIM_LIGHTNING_REED_CHAIN);
+        aChain->mLoopType = ReanimLoopType::REANIM_LOOP;
+        aChain->mIsAttachment = true;
+        aChain->mAnimRate = 30.0f;
+        aChain->SetFramesForLayer("anim_bolt");
+        mLightningReedChainReanimID = mApp->ReanimationGetID(aChain);
+    }
+    aChain->Update();
+}
+
+void Zombie::DrawLightningReedChains(Board* theBoard, Graphics* g)
+{
+    Zombie* aZombie = nullptr;
+    while (theBoard->IterateZombies(aZombie))
+    {
+        if (aZombie->mLightningReedChainTicks <= 0 || !aZombie->CanReceiveLightningReedControl())
+            continue;
+        Reanimation* aChain = aZombie->mApp->ReanimationTryToGet(aZombie->mLightningReedChainReanimID);
+        if (!aChain)
+            continue;
+        const ZombieID aSelf = theBoard->ZombieGetID(aZombie);
+        bool aFoundSelf = false;
+        for (ZombieID aID : aZombie->mLightningReedMembers)
+        {
+            if (aID == aSelf)
+            {
+                aFoundSelf = true;
+                continue;
+            }
+            Zombie* aPeer = theBoard->ZombieTryToGet(aID);
+            if (!aFoundSelf || !aPeer || aPeer->mLightningReedChainTicks <= 0 || !aPeer->CanReceiveLightningReedControl())
+                continue;
+            const Rect aFrom = aZombie->GetZombieRect(), aTo = aPeer->GetZombieRect();
+            Projectile::DrawLightningReedSegment(g, aChain,
+                aFrom.mX + aFrom.mWidth * .5f + theBoard->mX, aFrom.mY + aFrom.mHeight * .5f + theBoard->mY,
+                aTo.mX + aTo.mWidth * .5f + theBoard->mX, aTo.mY + aTo.mHeight * .5f + theBoard->mY);
+            break;
+        }
+    }
+}
+
 bool Zombie::IsImmobilizied()
 {
-    return mIceTrapCounter > 0 || mButteredCounter > 0 || mLotusStunTicks > 0 ||
+    return mLightningReedStunTicks > 0 || mIceTrapCounter > 0 || mButteredCounter > 0 || mLotusStunTicks > 0 ||
         mBonkFloatTicks > 0 || mBloomerangSpinTicks > 0;
 }
 
@@ -7194,9 +7367,12 @@ bool Zombie::IsMovingAtChilledSpeed()
 
 float Zombie::GetMovementSlowFactor()
 {
-    if (IsMovingAtChilledSpeed())
-        return CHILLED_SPEED_FACTOR;
-    return mPoisonPeaTicks > 0 ? POISON_PEA_SLOW_FACTOR : 1.0f;
+    float aFactor = IsMovingAtChilledSpeed() ? CHILLED_SPEED_FACTOR : 1.0f;
+    if (mPoisonPeaTicks > 0)
+        aFactor = std::min(aFactor, POISON_PEA_SLOW_FACTOR);
+    if (mLightningReedChainTicks > 0)
+        aFactor = std::min(aFactor, 0.5f);
+    return aFactor;
 }
 
 void Zombie::ApplyPoisonPea()
@@ -7692,6 +7868,8 @@ void Zombie::StartMindControlled()
 
     mApp->PlaySample(SOUND_MINDCONTROLLED);
     mMindControlled = true;
+    mLightningReedStunTicks = 0;
+    ClearLightningReedChain(false);
     mLastPortalX = -1;
 
     if (mZombieType == ZombieType::ZOMBIE_DANCER)
@@ -8265,6 +8443,8 @@ void Zombie::BungeeDie()
 
 void Zombie::DieNoLoot()
 {
+    mLightningReedStunTicks = 0;
+    ClearLightningReedChain(false);
     mPoisonPeaStacks = 0;
     mPoisonPeaTicks = 0;
     mPoisonPeaPulseTicks = 0;
@@ -8849,6 +9029,11 @@ void Zombie::TakeDamage(int theDamage, unsigned int theDamageFlags)
     if (mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING || IsDeadOrDying())
         return;
 
+    // Snapshot before the original hit: death cleanup must not erase its final shared hit.
+    ZombieID aElectricPeers[3] = { ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL };
+    if (theDamage > 0 && TestBit(theDamageFlags, DamageFlags::DAMAGE_ELECTRIC) && mLightningReedChainTicks > 0)
+        std::copy(std::begin(mLightningReedMembers), std::end(mLightningReedMembers), std::begin(aElectricPeers));
+    const ZombieID aSelfID = mBoard->ZombieGetID(this);
     int aDamageRemaining = theDamage;
 
     // 路障射手僵尸：单次受伤不会超过 2000 点（所有来源，含压扁/大招/爆炸等）
@@ -8915,6 +9100,17 @@ void Zombie::TakeDamage(int theDamage, unsigned int theDamageFlags)
     if (aDamageRemaining > 0)
     {
         TakeBodyDamage(aDamageRemaining, theDamageFlags);
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        if (aElectricPeers[i] == aSelfID)
+            continue;
+        bool aDuplicate = false;
+        for (int j = 0; j < i; ++j)
+            aDuplicate |= aElectricPeers[i] == aElectricPeers[j];
+        Zombie* aPeer = mBoard->ZombieTryToGet(aElectricPeers[i]);
+        if (!aDuplicate && aPeer && aPeer->IsOnBoard() && aPeer->EffectedByDamage(3U))
+            aPeer->TakeDamage(theDamage, theDamageFlags & ~(1U << DamageFlags::DAMAGE_ELECTRIC));
     }
 }
 
@@ -9837,6 +10033,8 @@ void Zombie::ReanimShowTrack(const char* theTrackName, int theRenderGroup)
 
 void Zombie::PlayDeathAnim(unsigned int theDamageFlags)
 {
+    mLightningReedStunTicks = 0;
+    ClearLightningReedChain(false);
     if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_BURNED || mZombiePhase == ZombiePhase::PHASE_ZOMBIE_MOWERED)
         return;
 

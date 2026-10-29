@@ -254,7 +254,8 @@ enum DamageFlags : int32_t
     DAMAGE_FREEZE = 2,
     DAMAGE_DOESNT_CAUSE_FLASH = 3,
     DAMAGE_DOESNT_LEAVE_BODY = 4,
-    DAMAGE_SPIKE = 5
+    DAMAGE_SPIKE = 5,
+    DAMAGE_ELECTRIC = 6
 };
 enum DamageRangeFlags : int32_t
 {
@@ -843,6 +844,8 @@ enum ProjectileType : int32_t
     PROJECTILE_BLOOMERANG_TORNADO,
     PROJECTILE_PEPPER_PULT,
     PROJECTILE_LASER_BEAN,
+    PROJECTILE_LIGHTNING_REED,
+    PROJECTILE_LIGHTNING_REED_CHAIN,
     NUM_PROJECTILES,
 };
 enum ReanimationType : uint32_t {
@@ -1049,6 +1052,11 @@ enum ReanimationType : uint32_t {
     REANIM_POLEVAULTER_FOOTBALL,    // 橄榄撑杆跳僵尸：**独立的** reanim/Zombie_polevaulter_football.reanim
                                     //（= 撑杆跳僵尸 reanim 的副本 + 逐帧跟随脑袋的橄榄球头盔轨道
                                     //   zombie_football_helmet；见 scripts/gen-polevaulter-football-reanim.py）
+    REANIM_LIGHTNING_REED,
+    REANIM_LIGHTNING_REED_BOLT,
+    REANIM_LIGHTNING_REED_CHAIN,
+    REANIM_LIGHTNING_REED_HIT,
+    REANIM_LIGHTNING_REED_CHAIN_HIT,
     NUM_REANIMS
 };
 enum ReanimLoopType : int32_t
@@ -1198,6 +1206,7 @@ enum SeedType : int32_t
     SEED_PEPPER_PULT,                                // 辣椒投手（斗蛐蛐 2 专属，固定四阶）
     SEED_CELERY_STALKER,                             // 潜伏芹菜（斗蛐蛐 2 专属，固定四阶）
     SEED_LASER_BEAN,                                  // 激光豆（斗蛐蛐 2 专属，固定五阶）
+    SEED_LIGHTNING_REED,                             // 闪电芦苇（斗蛐蛐 2 专属，固定五阶）
     NUM_SEED_TYPES,
     NUM_SEEDS_IN_CHOOSER = 49,
     SEED_NONE = -1

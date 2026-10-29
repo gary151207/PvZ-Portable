@@ -65,6 +65,9 @@
 	<String id="PEPPER_PULT_TOOLTIP">固定四阶。200 阳光，5 秒冷却，750 点生命。每约 2.9 秒投出蓝焰辣椒，直击 125 点、周围 25 点；命中后每秒灼烧 100 点，持续 4 秒。</String>
 	<String id="CELERY_STALKER">潜伏芹菜</String>
 	<String id="CELERY_STALKER_TOOLTIP">固定四阶。50 阳光，15 秒冷却，3000 点生命。潜伏等待僵尸经过，从背后每约 0.5 秒造成 250 点伤害；出土时有 50% 几率掌击，最多击退一格且不会推离背后攻击范围。</String>
+	<String id="LIGHTNING_REED">闪电芦苇</String>
+	<String id="LIGHTNING_REED_TOOLTIP">固定五阶。125 阳光，5 秒冷却，900 点生命。闪电攻击前方三行，最多弹射三只僵尸，每次 30 点伤害；15% 概率麻痹 1 秒。30% 概率施加 5 秒锁链，绑定同行最多三只，移速减半并共享电伤。</String>
+	<String id="LIGHTNING_REED_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}状态：{STAT}固定五阶，900 点生命&cr;{KEYWORD}攻击：{STAT}前方三行索敌，闪电最多命中三只，每次 30 点电伤害并绕过普通盾牌&cr;{KEYWORD}麻痹：{STAT}每个直接命中有 15% 概率暂停行动 1 秒&cr;{KEYWORD}闪电锁链：{STAT}每轮有 30% 概率绑定主目标及其同行后方最近两只，持续 5 秒，移速减半；受到的电伤全额共享给其它成员&cr;{SHORTLINE}&cr;{FLAVOR}闪电芦苇的无线电节目，现在支持三人同时收听。</String>
 	<String id="LASER_BEAN">激光豆</String>
 	<String id="LASER_BEAN_TOOLTIP">固定五阶。200 阳光，5 秒冷却，900 点生命。连续发射贯穿本行前方的激光，每束对每只僵尸造成 120 点伤害并绕过盾牌；每隔 15 秒强化 5 秒，期间伤害翻倍。</String>
 	<String id="GATLING_CACTUS">机枪仙人掌</String>

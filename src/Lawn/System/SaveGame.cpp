@@ -1883,6 +1883,14 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 				AppendFieldWithSync(aOut, 5U, [&](PortableSaveContext& c){ c.SyncInt32(theZombie.mBonkFloatTicks); });
 			if (theZombie.mBloomerangSpinTicks > 0)
 				AppendFieldWithSync(aOut, 6U, [&](PortableSaveContext& c){ c.SyncInt32(theZombie.mBloomerangSpinTicks); });
+			if (theZombie.mLightningReedStunTicks > 0 || theZombie.mLightningReedChainTicks > 0)
+				AppendFieldWithSync(aOut, 8U, [&](PortableSaveContext& c){
+					c.SyncInt32(theZombie.mLightningReedStunTicks);
+					c.SyncInt32(theZombie.mLightningReedChainTicks);
+					for (ZombieID& aID : theZombie.mLightningReedMembers)
+						SyncEnum32(c, aID);
+					SyncEnum32(c, theZombie.mLightningReedChainReanimID);
+				});
 			if (theZombie.mPepperBurnTicks > 0)
 				AppendFieldWithSync(aOut, 7U, [&](PortableSaveContext& c){
 					c.SyncInt32(theZombie.mPepperBurnTicks);
@@ -1905,6 +1913,17 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 			case 4U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncInt32(theZombie.mLotusStunTicks); }); break;
 			case 5U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncInt32(theZombie.mBonkFloatTicks); }); break;
 			case 6U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncInt32(theZombie.mBloomerangSpinTicks); }); break;
+			case 8U:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){
+					c.SyncInt32(theZombie.mLightningReedStunTicks);
+					c.SyncInt32(theZombie.mLightningReedChainTicks);
+					for (ZombieID& aID : theZombie.mLightningReedMembers)
+						SyncEnum32(c, aID);
+					SyncEnum32(c, theZombie.mLightningReedChainReanimID);
+				});
+				theZombie.mLightningReedStunTicks = std::clamp(theZombie.mLightningReedStunTicks, 0, 100);
+				theZombie.mLightningReedChainTicks = std::clamp(theZombie.mLightningReedChainTicks, 0, 500);
+				break;
 			case 7U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){
 				c.SyncInt32(theZombie.mPepperBurnTicks);
 				c.SyncInt32(theZombie.mPepperBurnPulseTicks);
@@ -1937,6 +1956,8 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 					c.SyncInt32(thePlant.mBonkPunchCount);
 					c.SyncInt32(thePlant.mBonkUppercutCount);
 				});
+			if (thePlant.mSeedType == SeedType::SEED_LIGHTNING_REED)
+				AppendFieldWithSync(aOut, 105U, [&](PortableSaveContext& c){ c.SyncBool(thePlant.mLightningReedChainAttack); });
 			if (thePlant.mSeedType == SeedType::SEED_LASER_BEAN)
 				AppendFieldWithSync(aOut, 104U, [&](PortableSaveContext& c){
 					c.SyncInt32(thePlant.mLaserBeanChargeTicks);
@@ -1974,6 +1995,9 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 					c.SyncInt32(thePlant.mBonkPunchCount);
 					c.SyncInt32(thePlant.mBonkUppercutCount);
 				});
+				break;
+			case 105U:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncBool(thePlant.mLightningReedChainAttack); });
 				break;
 			case 104U:
 				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){
@@ -2745,6 +2769,15 @@ static void FixBoardAfterLoad(Board* theBoard)
 	theBoard->mChallenge->mBoard = theBoard;
 	theBoard->mApp->mMusic->mApp = theBoard->mApp;
 	theBoard->mApp->mMusic->mMusicInterface = theBoard->mApp->mMusicInterface;
+	// All object pointers and animation IDs are available before validating groups.
+	Zombie* aLinkedZombie = nullptr;
+	while (theBoard->IterateZombies(aLinkedZombie))
+	{
+		aLinkedZombie->ValidateLightningReedChain();
+		if (aLinkedZombie->mLightningReedStunTicks > 0)
+			aLinkedZombie->UpdateAnimSpeed();
+	}
+
 }
 
 static bool LawnLoadGameV4(Board* theBoard, const std::string& theFilePath)

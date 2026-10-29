@@ -250,6 +250,7 @@ public:
     bool                    mHasFiredFirstPea = false;
     bool                    mPeater15DoubleShot = false;   // 1.5 发射手：本轮攻击是否发射第二发（每轮开始时掷骰）
     int32_t                 mPeater15UpgradeCountdown = 0; // 1.5 发射手：距可点击免费升级为双发射手还剩多少帧（0 = 已可升级）
+    bool                    mLightningReedChainAttack = false;
 
 public:
     Plant();
@@ -280,6 +281,8 @@ public:
     // 真正出弹是在动画末尾的 UpdateShooting 里，那时目标已经查不到了。
     void                    FireLaserPea();
     void                    FireLaserBean();
+    Zombie*                 FindLightningReedTarget();
+    void                    FireLightningReed();
     static Image*           GetImage(SeedType theSeedType);
     static int              GetCost(PacketType thePacketType, SeedType theImitaterType = SeedType::SEED_NONE);
     static std::string       GetNameString(SeedType theSeedType, SeedType theImitaterType = SeedType::SEED_NONE);

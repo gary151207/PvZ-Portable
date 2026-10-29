@@ -45,6 +45,8 @@
 #include "graphics/MemoryImage.h"
 #include "Widget/AchievementsScreen.h"
 #include <vector>
+#include <algorithm>
+#include <iterator>
 
 // 大喷菇群：左右两只小喷菇是独立 reanim（游戏里由 EffectSystem 按世界坐标绘制）。
 // 这两个偏移同时被 PlantInitialize（创建）与 SyncFumeGroupPuffs（重定位）使用，集中在这里方便调参。
@@ -140,6 +142,7 @@ PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
     { SeedType::SEED_PEPPER_PULT, nullptr, ReanimationType::REANIM_PEPPER_PULT, 0, 200, 500, PlantSubClass::SUBCLASS_SHOOTER, 290, "PEPPER_PULT" },
     { SeedType::SEED_CELERY_STALKER, nullptr, ReanimationType::REANIM_CELERY_STALKER, 0, 50, 1500, PlantSubClass::SUBCLASS_NORMAL, 0, "CELERY_STALKER" },
     { SeedType::SEED_LASER_BEAN, nullptr, ReanimationType::REANIM_LASER_BEAN, 0, 200, 500, PlantSubClass::SUBCLASS_SHOOTER, 67, "LASER_BEAN" },
+    { SeedType::SEED_LIGHTNING_REED, nullptr, ReanimationType::REANIM_LIGHTNING_REED, 0, 125, 500, PlantSubClass::SUBCLASS_SHOOTER, 150, "LIGHTNING_REED" },
     // ↑ 上面两只究极植物默认写原版植物的 reanim：只有专用贴图确实可用时，
     //   ElectricGatlingReanimType() / ElectricStarfruitReanimType() 才会把运行时类型换成
     //   REANIM_ELECTRIC_*。这样即使漏改某个调用点，也只会退回旧观感，不会出问题。
@@ -731,6 +734,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mBonkUppercutCount = 0;
     mLaserBeanChargeTicks = 0;
     mLaserBeanBoostTicks = 0;
+    mLightningReedChainAttack = false;
 
     Reanimation* aBodyReanim = nullptr;
     if (aReanimType != ReanimationType::REANIM_NONE)
@@ -836,6 +840,17 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
         mState = PlantState::STATE_READY;
         break;
     case SeedType::SEED_BLOOMERANG:
+        mPlantHealth = 900;
+        if (aBodyReanim)
+        {
+            aBodyReanim->mAnimRate = 30.0f;
+            aBodyReanim->SetFramesForLayer(mBoard && mBoard->IsPoolSquare(mPlantCol, mRow)
+                ? "anim_water" : "anim_idle");
+        }
+        mState = PlantState::STATE_READY;
+        break;
+    case SeedType::SEED_LIGHTNING_REED:
+        mLightningReedChainAttack = false;
         mPlantHealth = 900;
         if (aBodyReanim)
         {
@@ -1385,6 +1400,7 @@ int Plant::GetDamageRangeFlags(PlantWeapon thePlantWeapon)
     {
     case SeedType::SEED_BLOOMERANG:
         return 3; // The returning blade can strike ground and flying zombies.
+    case SeedType::SEED_LIGHTNING_REED:
     case SeedType::SEED_LASER_BEAN:
         return 3;
     case SeedType::SEED_CACTUS:
@@ -1598,6 +1614,138 @@ void Plant::FireLaserPea()
     Fire(aZombie, mRow, PlantWeapon::WEAPON_PRIMARY);
 }
 
+
+// Both acquisition and arcing use physical body centers, including roof/pool offsets.
+static bool LightningReedCanTarget(Zombie* theZombie)
+{
+    if (!theZombie->IsOnBoard() || !theZombie->EffectedByDamage(3U))
+        return false;
+    const Rect aRect = theZombie->GetZombieRect();
+    return aRect.mX < BOARD_WIDTH && aRect.mX + aRect.mWidth > 0;
+}
+
+static SexyVector2 LightningReedZombieCenter(Zombie* theZombie)
+{
+    const Rect aRect = theZombie->GetZombieRect();
+    return SexyVector2(aRect.mX + aRect.mWidth * 0.5f, aRect.mY + aRect.mHeight * 0.5f);
+}
+
+Zombie* Plant::FindLightningReedTarget()
+{
+    const SexyVector2 aMuzzle(mX + 40.0f, mY + 20.0f + PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow));
+    Zombie* aBest = nullptr;
+    float aBestDistance = 0.0f;
+    Zombie* aZombie = nullptr;
+    while (mBoard->IterateZombies(aZombie))
+    {
+        if (!LightningReedCanTarget(aZombie) || abs(aZombie->mRow - mRow) > 1)
+            continue;
+        const SexyVector2 aCenter = LightningReedZombieCenter(aZombie);
+        if (aCenter.x <= aMuzzle.x)
+            continue;
+        const float aDistance = Distance2D(aMuzzle.x, aMuzzle.y, aCenter.x, aCenter.y);
+        if (!aBest || aDistance < aBestDistance ||
+            (aDistance == aBestDistance && mBoard->ZombieGetID(aZombie) < mBoard->ZombieGetID(aBest)))
+        {
+            aBest = aZombie;
+            aBestDistance = aDistance;
+        }
+    }
+    return aBest;
+}
+
+void Plant::FireLightningReed()
+{
+    Zombie* aPrimary = FindLightningReedTarget();
+    if (!aPrimary)
+        return;
+    ZombieID aTargets[3] = { mBoard->ZombieGetID(aPrimary), ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL };
+    SexyVector2 aCenters[3] = { LightningReedZombieCenter(aPrimary) };
+    int aCount = 1;
+    while (aCount < 3)
+    {
+        Zombie* aBest = nullptr;
+        float aBestDistance = 160.0f;
+        Zombie* aZombie = nullptr;
+        while (mBoard->IterateZombies(aZombie))
+        {
+            if (!LightningReedCanTarget(aZombie))
+                continue;
+            const ZombieID aID = mBoard->ZombieGetID(aZombie);
+            bool aAlreadyHit = false;
+            for (int i = 0; i < aCount; ++i)
+                aAlreadyHit |= aTargets[i] == aID;
+            if (aAlreadyHit)
+                continue;
+            const SexyVector2 aCenter = LightningReedZombieCenter(aZombie);
+            const float aDistance = Distance2D(aCenters[aCount - 1].x, aCenters[aCount - 1].y, aCenter.x, aCenter.y);
+            if (aDistance <= 160.0f && (!aBest || aDistance < aBestDistance ||
+                (aDistance == aBestDistance && aID < mBoard->ZombieGetID(aBest))))
+            {
+                aBest = aZombie;
+                aBestDistance = aDistance;
+            }
+        }
+        if (!aBest)
+            break;
+        aTargets[aCount] = mBoard->ZombieGetID(aBest);
+        aCenters[aCount++] = LightningReedZombieCenter(aBest);
+    }
+    if (mLightningReedChainAttack && aPrimary->CanReceiveLightningReedControl())
+    {
+        std::vector<Zombie*> aBehind;
+        Zombie* aZombie = nullptr;
+        while (mBoard->IterateZombies(aZombie))
+        {
+            if (aZombie != aPrimary && aZombie->mRow == aPrimary->mRow &&
+                aZombie->CanReceiveLightningReedControl() && LightningReedZombieCenter(aZombie).x > aCenters[0].x)
+                aBehind.push_back(aZombie);
+        }
+        std::sort(aBehind.begin(), aBehind.end(), [&](Zombie* a, Zombie* b) {
+            const float ax = LightningReedZombieCenter(a).x, bx = LightningReedZombieCenter(b).x;
+            return ax == bx ? mBoard->ZombieGetID(a) < mBoard->ZombieGetID(b) : ax < bx;
+        });
+        ZombieID aMembers[3] = { aTargets[0], ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL };
+        for (size_t i = 0; i < aBehind.size() && i < 2; ++i)
+            aMembers[i + 1] = mBoard->ZombieGetID(aBehind[i]);
+        // Remove whole overlapping groups before assigning the new symmetric membership.
+        for (ZombieID aID : aMembers)
+            if (Zombie* aMember = mBoard->ZombieTryToGet(aID))
+                aMember->ClearLightningReedChain(true);
+        for (ZombieID aID : aMembers)
+            if (Zombie* aMember = mBoard->ZombieTryToGet(aID))
+            {
+                std::copy(std::begin(aMembers), std::end(aMembers), std::begin(aMember->mLightningReedMembers));
+                aMember->mLightningReedChainTicks = 500;
+            }
+    }
+    const unsigned int aDamageFlags = (1U << DamageFlags::DAMAGE_BYPASSES_SHIELD) | (1U << DamageFlags::DAMAGE_ELECTRIC);
+    SexyVector2 aFrom(mX + 40.0f, mY + 20.0f + PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow));
+    for (int i = 0; i < aCount; ++i)
+    {
+        Projectile* aBolt = mBoard->AddProjectile(aFrom.x, aFrom.y,
+            Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0), mRow,
+            mLightningReedChainAttack ? ProjectileType::PROJECTILE_LIGHTNING_REED_CHAIN : ProjectileType::PROJECTILE_LIGHTNING_REED);
+        // These visual-only projectiles store their fixed endpoint in the existing velocity fields.
+        aBolt->mVelX = aCenters[i].x;
+        aBolt->mVelY = aCenters[i].y;
+        aFrom = aCenters[i];
+        Zombie* aTarget = mBoard->ZombieTryToGet(aTargets[i]);
+        if (!aTarget || !LightningReedCanTarget(aTarget))
+            continue;
+        aTarget->TakeDamage(30, aDamageFlags);
+        if (Rand(100) < 15)
+            aTarget->ApplyLightningReedStun();
+        Reanimation* aHit = mApp->AddReanimation(aCenters[i].x, aCenters[i].y,
+            Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, aTarget->mRow, 0),
+            mLightningReedChainAttack ? ReanimationType::REANIM_LIGHTNING_REED_CHAIN_HIT : ReanimationType::REANIM_LIGHTNING_REED_HIT);
+        aHit->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE;
+        aHit->mAnimRate = 30.0f;
+        aHit->SetFramesForLayer("anim_hit");
+    }
+    mApp->PlayFoley(FoleyType::FOLEY_THUNDER);
+}
+
 void Plant::FireLaserBean()
 {
     const int aMuzzleX = mX + 55;
@@ -1630,7 +1778,8 @@ void Plant::FireLaserBean()
 
 bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
 {
-    Zombie* aZombie = FindTargetZombie(theRow, thePlantWeapon);
+    Zombie* aZombie = mSeedType == SeedType::SEED_LIGHTNING_REED
+        ? FindLightningReedTarget() : FindTargetZombie(theRow, thePlantWeapon);
     if (aZombie == nullptr)
         return false;
 
@@ -1638,7 +1787,14 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
     Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
     Reanimation* aHeadReanim = mApp->ReanimationTryToGet(mHeadReanimID);
 
-    if (mSeedType == SeedType::SEED_POISON_PEASHOOTER)
+    if (mSeedType == SeedType::SEED_LIGHTNING_REED)
+    {
+        mLightningReedChainAttack = Rand(100) < 30;
+        PlayBodyReanim(mLightningReedChainAttack ? "anim_chain" : "anim_shooting",
+            ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 30.0f);
+        mShootingCounter = mLightningReedChainAttack ? 104 : 100;
+    }
+    else if (mSeedType == SeedType::SEED_POISON_PEASHOOTER)
     {
         PlayBodyReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 10, 35.0f);
         // 48 帧攻击段在 35 FPS 下约 137 tick；第 155 帧的 use_action
@@ -2006,6 +2162,7 @@ void Plant::UpdateShooter()
             // 激光豌豆：节奏是这只植物的定义特征（"每 0.2 秒一道激光"），所以**不掺** Rand(15) 抖动。
             mLaunchCounter = (mSeedType == SeedType::SEED_LASER_PEA ||
                 mSeedType == SeedType::SEED_LASER_BEAN) ? mLaunchRate :
+                mSeedType == SeedType::SEED_LIGHTNING_REED ? 135 + Sexy::Rand(16) :
                 mSeedType == SeedType::SEED_LOTUS_POD ? 290 + Sexy::Rand(21) :
                 mLaunchRate - Sexy::Rand(15);
         }
@@ -5393,6 +5550,17 @@ void Plant::UpdateShooting()
 
     mShootingCounter--;
 
+    if (mSeedType == SeedType::SEED_LIGHTNING_REED)
+    {
+        // 30 FPS use_action offsets: normal +4 frames, chain +3 frames.
+        if (mShootingCounter == (mLightningReedChainAttack ? 94 : 87))
+            FireLightningReed();
+        if (mShootingCounter == 0)
+            PlayBodyReanim(mBoard->IsPoolSquare(mPlantCol, mRow) ? "anim_water" : "anim_idle",
+                ReanimLoopType::REANIM_LOOP, 0, 30.0f);
+        return;
+    }
+
     if (mSeedType == SeedType::SEED_LASER_BEAN)
     {
         if (mShootingCounter == 50)
@@ -8055,6 +8223,13 @@ void Plant::PreloadPlantResources(SeedType theSeedType)
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_PROJECTILE, true);
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_TORNADO, true);
         ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BLOOMERANG_HIT, true);
+    }
+    else if (theSeedType == SeedType::SEED_LIGHTNING_REED)
+    {
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LIGHTNING_REED_BOLT, true);
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LIGHTNING_REED_CHAIN, true);
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LIGHTNING_REED_HIT, true);
+        ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_LIGHTNING_REED_CHAIN_HIT, true);
     }
     else if (theSeedType == SeedType::SEED_LASER_BEAN)
     {

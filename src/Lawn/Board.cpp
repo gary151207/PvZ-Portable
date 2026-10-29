@@ -9915,6 +9915,8 @@ void Board::Draw(Graphics* g)
 
 	// 激光豌豆的贯穿光束：同样必须在所有渲染项之后画，否则会被同层后面渲染的僵尸盖住
 	Projectile::DrawAllLaserBeams(this, g);
+	Zombie::DrawLightningReedChains(this, g);
+	Projectile::DrawAllLightningReedBolts(this, g);
 }
 
 // GOTY @Patoke: 0x41D910

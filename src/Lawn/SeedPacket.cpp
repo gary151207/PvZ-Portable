@@ -421,6 +421,7 @@ void DrawSeedPacket(Graphics* g, float x, float y, PacketType theSeedType, SeedT
 	case SeedType::SEED_BLOOMERANG:
 	case SeedType::SEED_PEPPER_PULT:
 	case SeedType::SEED_CELERY_STALKER:
+	case SeedType::SEED_LIGHTNING_REED:
 	case SeedType::SEED_LASER_BEAN:
 		aScale = 0.42f;
 		aOffsetX = 5.0f;

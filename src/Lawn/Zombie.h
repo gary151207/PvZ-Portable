@@ -210,6 +210,10 @@ public:
     int32_t                         mPepperBurnTicks = 0;
     int32_t                         mPepperBurnPulseTicks = 0;
     AttachmentID                    mPepperBurnAttachmentID = AttachmentID::ATTACHMENTID_NULL;
+    int32_t                         mLightningReedStunTicks = 0;
+    int32_t                         mLightningReedChainTicks = 0;
+    ZombieID                        mLightningReedMembers[3] = { ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL, ZombieID::ZOMBIEID_NULL };
+    ReanimationID                   mLightningReedChainReanimID = ReanimationID::REANIMATIONID_NULL;
 
 public:
     Zombie();
@@ -228,6 +232,12 @@ public:
 //  void                            DrawZombieWithParts(Graphics* g, const ZombieDrawPosition& theDrawPos);
     void                            DrawZombiePart(Graphics* g, Image* theImage, int theFrame, int theRow, const ZombieDrawPosition& theDrawPos);
     void                            DrawBungeeCord(Graphics* g, int theOffsetX);
+    bool                            CanReceiveLightningReedControl();
+    void                            ApplyLightningReedStun();
+    void                            ClearLightningReedChain(bool theWholeGroup);
+    void                            ValidateLightningReedChain();
+    void                            UpdateLightningReed();
+    static void                     DrawLightningReedChains(Board* theBoard, Graphics* g);
     void                            TakeDamage(int theDamage, unsigned int theDamageFlags);
     /*inline*/ void                 Heal(int theAmount);
     /*inline*/ void                 SetRow(int theRow);

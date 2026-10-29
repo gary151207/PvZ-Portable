@@ -259,6 +259,11 @@ ReanimationParams gLawnReanimationArray[ReanimationType::NUM_REANIMS] = {
 	// 骨架是撑杆跳僵尸的完整副本 + 头盔轨道，贴图直接写在文件里、无需运行期换图；标 REANIM_NO_ATLAS
 	// 让定义里的 mImage 始终是真实指针，与其它"独立 reanim"一致（头盔三段裂纹贴图会走 SetImageOverride）。
 	{ ReanimationType::REANIM_POLEVAULTER_FOOTBALL,                     "reanim/Zombie_polevaulter_football.reanim",       1 << ReanimFlags::REANIM_NO_ATLAS },
+	{ ReanimationType::REANIM_LIGHTNING_REED, "reanim/LightningReed.reanim", 1 << ReanimFlags::REANIM_NO_ATLAS },
+	{ ReanimationType::REANIM_LIGHTNING_REED_BOLT, "reanim/LightningReedBolt.reanim", 1 << ReanimFlags::REANIM_NO_ATLAS },
+	{ ReanimationType::REANIM_LIGHTNING_REED_CHAIN, "reanim/LightningReedChain.reanim", 1 << ReanimFlags::REANIM_NO_ATLAS },
+	{ ReanimationType::REANIM_LIGHTNING_REED_HIT, "reanim/LightningReedHit.reanim", 1 << ReanimFlags::REANIM_NO_ATLAS },
+	{ ReanimationType::REANIM_LIGHTNING_REED_CHAIN_HIT, "reanim/LightningReedChainHit.reanim", 1 << ReanimFlags::REANIM_NO_ATLAS },
 };
 
 ReanimatorTransform::ReanimatorTransform() :

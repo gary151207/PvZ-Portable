@@ -35,6 +35,18 @@
 
 //+Gaga: 冻结冰锥命中后把僵尸冻成冰块的概率（百分比）
 static const int ICE_SPIKE_FREEZE_CHANCE_PERCENT = 50;
+//+Gaga: 火炬树桩点燃的豌豆有 10% 概率变异成蓝火豌豆
+static const int BLUE_FIRE_CHANCE_PERCENT = 10;
+//+Gaga: 蓝火豌豆的直击与溅射伤害（溅射不衰减）
+static const int BLUE_FIRE_DAMAGE = 80;
+
+//+Gaga: 把火焰动画染成蓝火：先压掉原本的黄色，再盖一层半透明蓝色
+static void TintReanimBlue(Reanimation* theReanim)
+{
+	theReanim->mColorOverride = Color(96, 160, 255);
+	theReanim->mExtraOverlayColor = Color(0, 96, 255, 150);
+	theReanim->mEnableExtraOverlayDraw = true;
+}
 
 ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_PEA,           0,  20  },
@@ -76,6 +88,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mAccZ = 0.0f;
 	mShadowY = mBoard->GridToPixelY(aGridX, theRow) + 67.0f;
 	mHitTorchwoodGridX = -1;
+	mBlueFire = false;
 	mMotionType = ProjectileMotion::MOTION_STRAIGHT;
 	mFrame = 0;
 	mNumFrames = 1;
@@ -465,8 +478,6 @@ bool Projectile::IsZombieHitBySplash(Zombie* theZombie)
 
 void Projectile::DoSplashDamage(Zombie* theZombie)
 {
-	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
-
 	int aZombiesGetSplashed = 0;
 	Zombie* aZombie = nullptr;
 	while (mBoard->IterateZombies(aZombie))
@@ -477,15 +488,21 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 		}
 	}
 
-	int aOriginalDamage = aProjectileDef.mDamage;
-	int aSplashDamage = aProjectileDef.mDamage / 3;
+	int aOriginalDamage = GetDamage();
+	int aSplashDamage = aOriginalDamage / 3;
 	int aMaxSplashDamageAmount = aOriginalDamage * 7;
 	if (mProjectileType == ProjectileType::PROJECTILE_FIREBALL)
 	{
 		aMaxSplashDamageAmount = aOriginalDamage;
 	}
+	// +Gaga: 蓝火豌豆的溅射不会衰减：每个被溅射到的僵尸都承受与直击相同的伤害，
+	// 也不会因为同时命中的目标变多而被总量上限摊薄
+	if (mBlueFire)
+	{
+		aSplashDamage = aOriginalDamage;
+	}
 	int aSplashDamageAmount = aSplashDamage * aZombiesGetSplashed;
-	if (aSplashDamageAmount > aMaxSplashDamageAmount)
+	if (!mBlueFire && aSplashDamageAmount > aMaxSplashDamageAmount)
 	{
 		//aSplashDamage *= aMaxSplashDamageAmount / aSplashDamage;
 		aSplashDamage = aOriginalDamage * aMaxSplashDamageAmount / (aSplashDamageAmount * 3);
@@ -854,7 +871,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 	else if (theZombie)
 	{
 		unsigned int aDamageFlags = GetDamageFlags(theZombie);
-		theZombie->TakeDamage(GetProjectileDef().mDamage, aDamageFlags);
+		theZombie->TakeDamage(GetDamage(), aDamageFlags);
 
 		// +Gaga: 冻结冰锥命中后有 50% 概率把僵尸冻成冰块（与寒冰菇一致）；
 		// 若这一发已把僵尸打死，HitIceTrap 内部会因 CanBeFrozen() 失败而自行空转
@@ -903,6 +920,10 @@ void Projectile::DoImpact(Zombie* theZombie)
 			aFireReanim->mAnimTime = 0.25f;
 			aFireReanim->mAnimRate = 24.0f;
 			aFireReanim->OverrideScale(0.7f, 0.4f);
+			if (mBlueFire)
+			{
+				TintReanimBlue(aFireReanim);
+			}
 		}
 		break;
 	}
@@ -1240,6 +1261,10 @@ void Projectile::AttachFirePeaReanim()
 	aFirePeaReanim->SetPosition(mPosX + aOffsetX, mPosY + aOffsetY);
 	aFirePeaReanim->mLoopType = ReanimLoopType::REANIM_LOOP;
 	aFirePeaReanim->mAnimRate = RandRangeFloat(50.0f, 80.0f);
+	if (mBlueFire)
+	{
+		TintReanimBlue(aFirePeaReanim);
+	}
 	AttachReanim(mAttachmentID, aFirePeaReanim, aOffsetX, aOffsetY);
 }
 
@@ -1250,6 +1275,8 @@ void Projectile::ConvertToFireball(int theGridX)
 
 	mProjectileType = ProjectileType::PROJECTILE_FIREBALL;
 	mHitTorchwoodGridX = theGridX;
+	// +Gaga: 火炬树桩点燃的火豌豆有 10% 概率变异成蓝火豌豆
+	mBlueFire = Sexy::Rand(100) < BLUE_FIRE_CHANCE_PERCENT;
 	mApp->PlayFoley(FoleyType::FOLEY_FIREPEA);
 	AttachFirePeaReanim();
 }
@@ -1292,4 +1319,15 @@ ProjectileDefinition& Projectile::GetProjectileDef()
 	TOD_ASSERT(aProjectileDef.mProjectileType == mProjectileType);
 
 	return aProjectileDef;
+}
+
+int Projectile::GetDamage()
+{
+	// +Gaga: 蓝火豌豆使用独立的 80 点伤害，其余弹丸仍按弹丸表取值
+	if (mBlueFire)
+	{
+		return BLUE_FIRE_DAMAGE;
+	}
+
+	return GetProjectileDef().mDamage;
 }

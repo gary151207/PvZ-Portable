@@ -30,6 +30,23 @@
 //+Gaga: 小喷菇/阳光菇/海蘑菇在一格内最多可堆叠的株数
 #define MAX_STACK_PLANTS 3
 
+//+Gaga: 豌豆类植物与其植物头僵尸共用的攻击参数，改动这里会同时影响植物和僵尸两侧
+inline constexpr int PEASHOOTER_LAUNCH_RATE_TICKS = 150;
+inline constexpr int PEA_BURST_CHANCE_PERCENT = 20;
+inline constexpr int PEA_BURST_SHOT_COUNT = 2;
+inline constexpr int PEA_BURST_INTERVAL_TICKS = 10;
+inline constexpr float PEA_BURST_VERTICAL_OFFSET = 20.0f;
+inline constexpr int REPEATER_FAN_FIRE_CHANCE_PERCENT = 50;
+inline constexpr float REPEATER_FAN_FIRE_ANGLES[4] = { 45.0f, -45.0f, 60.0f, -60.0f };
+inline constexpr int REPEATER_FAN_FIRE_ANGLE_COUNT = 4;
+inline constexpr float PEA_FLIGHT_SPEED = 3.33f;
+inline constexpr int GATLINGPEA_LAUNCH_RATE_TICKS = 90;
+inline constexpr int GATLINGPEA_SHOOTING_COUNTER = 60;
+inline constexpr float GATLINGPEA_SHOOT_ANIM_RATE = 63.3333f;
+inline constexpr int GATLINGPEA_VOLLEY_COUNTERS[4] = { 41, 31, 21, 11 };
+inline constexpr int GATLINGPEA_VOLLEY_COUNT = 4;
+inline constexpr int PLANT_LAUNCH_JITTER_TICKS = 15;
+
 enum PlantSubClass : int32_t
 {
     SUBCLASS_NORMAL = 0,

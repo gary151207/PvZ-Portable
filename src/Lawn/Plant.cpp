@@ -43,11 +43,6 @@
 #include "../Sexy.TodLib/TodStringFile.h"
 #include "Widget/AchievementsScreen.h"
 
-//+Gaga: 豌豆射手与小喷菇共用的三连发概率（百分比），每次开火时判定一次
-static const int PEA_BURST_CHANCE_PERCENT = 20;
-//+Gaga: 三连发时每两发弹丸之间的间隔帧数，逻辑帧率为 100fps，10 帧即 0.1 秒。
-// 必须满足 2 * 间隔 < 小喷菇开火时的 mShootingCounter（29），否则第三发会被提前截断
-static const int PEA_BURST_INTERVAL_TICKS = 10;
 //+Gaga: 向日葵每次产出阳光时额外再产出一朵阳光的概率（百分比）
 static const int SUNFLOWER_EXTRA_SUN_CHANCE_PERCENT = 25;
 //+Gaga: 双子向日葵每次产出阳光时额外再产出 50 点阳光的概率（百分比）。
@@ -66,17 +61,8 @@ static const float POTATO_MINE_REBURROW_ANIM_RATE = 18.0f;
 static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 //+Gaga: 寒冰射手每次开火时射出冻结冰锥的概率（百分比）
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
-//+Gaga: 双发射手/机枪射手每打出一颗豌豆时再扇形散射四颗豌豆的概率（百分比）
-static const int REPEATER_FAN_FIRE_CHANCE_PERCENT = 50;
-//+Gaga: 扇形散射的偏角（度），依次为正 45 度、负 45 度、正 60 度、负 60 度（正角朝屏幕上方）
-static const float REPEATER_FAN_FIRE_ANGLES[4] = { 45.0f, -45.0f, 60.0f, -60.0f };
-//+Gaga: 机枪射手的攻击间隔缩短到 0.9 秒（逻辑帧率 100fps，即 90 帧）
-static const int GATLINGPEA_LAUNCH_RATE_TICKS = 90;
-//+Gaga: 机枪射手一轮四连发的开火动作也跟着新的攻击间隔等比压缩：
-// 原版 100 逻辑帧 × 38fps 缩到 60 帧 × 63.3fps，四发出膛点 68/51/35/18 同样乘以 0.6，
-// 变成 41/31/21/11，枪口火光与豌豆出膛依然对得上
-static const int GATLINGPEA_SHOOTING_COUNTER = 60;
-static const float GATLINGPEA_SHOOT_ANIM_RATE = 63.3333f;
+//+Gaga: 双发射手/机枪射手的扇形散射概率与偏角、机枪射手的攻击间隔与四连发压缩参数、
+// 豌豆飞行速度都放在 Plant.h 的共享常量里，植物头僵尸复用同一份数值
 //+Gaga: 三线射手每次齐射时再额外扇形散射四颗豌豆的概率（百分比）
 static const int THREEPEATER_FAN_FIRE_CHANCE_PERCENT = 50;
 //+Gaga: 三线射手扇形散射可用的偏角（度），依次为正负 30 度、正负 45 度、正负 60 度（正角朝屏幕上方）
@@ -84,8 +70,6 @@ static const float THREEPEATER_FAN_FIRE_ANGLES[6] = { 30.0f, -30.0f, 45.0f, -45.
 //+Gaga: 三线射手每次散射从六个偏角里随机抽出四个互不重复的方向
 static const int THREEPEATER_FAN_FIRE_ANGLE_COUNT = 6;
 static const int THREEPEATER_FAN_FIRE_SHOTS = 4;
-//+Gaga: 豌豆飞行的基础速度，与直行豌豆每帧 3.33 像素一致，斜射时按角度分解到两轴
-static const float PEA_FLIGHT_SPEED = 3.33f;
 //+Gaga: 大喷菇每喷一口烟，额外再喷出两发整行飞行的孢子的概率（百分比）
 static const int FUMESHROOM_SPORE_CHANCE_PERCENT = 25;
 //+Gaga: 额外孢子的发数，以及两发之间相隔的帧数（逻辑帧率 100fps，10 帧即 0.1 秒）
@@ -104,6 +88,8 @@ static const float CHOMPER_ABYSS_MAW_MOUTH_SCALE = 1.5f;
 static const int TANGLEKELP_MAX_DRAGS = 3;
 //+Gaga: 拖完一只后重新找下一只目标前的水面停顿帧数（逻辑帧率 100fps，30 帧即 0.3 秒）
 static const int TANGLEKELP_REARM_DELAY_TICKS = 30;
+//+Gaga: 高坚果被碾压（巨人砸、车类僵尸碾过等）时不会立刻被压扁，改为承受这么多伤害
+static const int TALLNUT_CRUSH_DAMAGE = 1500;
 //+Gaga: 小喷菇/阳光菇/海蘑菇每个堆叠槽位相对格子左上角的水平偏移（像素）：
 // 第 1 株居中（与原版一致），第 2 株靠左，第 3 株靠右，让同格三株不会完全重叠
 static const int STACK_PLANT_OFFSET_X[MAX_STACK_PLANTS] = { 0, -20, 20 };
@@ -113,7 +99,7 @@ static const int SCAREDYSHROOM_ATTACK_SPEEDUP_TICKS = 10;
 static const int SCAREDYSHROOM_MIN_LAUNCH_RATE_TICKS = 50;
 
 PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
-    { SeedType::SEED_PEASHOOTER,        nullptr, ReanimationType::REANIM_PEASHOOTER,    0,  100,    750,    PlantSubClass::SUBCLASS_SHOOTER,    150,    "PEASHOOTER" },
+    { SeedType::SEED_PEASHOOTER,        nullptr, ReanimationType::REANIM_PEASHOOTER,    0,  100,    750,    PlantSubClass::SUBCLASS_SHOOTER,    PEASHOOTER_LAUNCH_RATE_TICKS, "PEASHOOTER" },
     { SeedType::SEED_SUNFLOWER,         nullptr, ReanimationType::REANIM_SUNFLOWER,     1,  50,     750,    PlantSubClass::SUBCLASS_NORMAL,     2500,   "SUNFLOWER" },
     { SeedType::SEED_CHERRYBOMB,        nullptr, ReanimationType::REANIM_CHERRYBOMB,    3,  150,    5000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "CHERRY_BOMB" },
     { SeedType::SEED_WALLNUT,           nullptr, ReanimationType::REANIM_WALLNUT,       2,  50,     3000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "WALL_NUT" },
@@ -1074,7 +1060,7 @@ void Plant::FumeShroomSporeFire()
 
 void Plant::ResetLaunchCounter()
 {
-    mLaunchCounter = mLaunchRate - Sexy::Rand(15);
+    mLaunchCounter = mLaunchRate - Sexy::Rand(PLANT_LAUNCH_JITTER_TICKS);
 
     // +Gaga: 胆小菇加速到 0.5 秒下限后，连这最多 0.15 秒的随机抖动也不允许把间隔压到下限以下
     if (mSeedType == SeedType::SEED_SCAREDYSHROOM && mLaunchCounter < SCAREDYSHROOM_MIN_LAUNCH_RATE_TICKS)
@@ -1118,7 +1104,7 @@ void Plant::UpdateShooter()
             if ((mSeedType == SeedType::SEED_PEASHOOTER || mSeedType == SeedType::SEED_PUFFSHROOM) &&
                 Sexy::Rand(100) < PEA_BURST_CHANCE_PERCENT)
             {
-                mPeaBurstShots = 2;
+                mPeaBurstShots = PEA_BURST_SHOT_COUNT;
                 mPeaBurstDelay = PEA_BURST_INTERVAL_TICKS;
             }
 
@@ -2630,6 +2616,20 @@ void Plant::Squish()
     if (NotOnGround())
         return;
 
+    //+Gaga: 高坚果被碾压时不会被压扁，只承受固定伤害；血量耗尽才真正倒下
+    if (mSeedType == SeedType::SEED_TALLNUT)
+    {
+        mPlantHealth -= TALLNUT_CRUSH_DAMAGE;
+        mRecentlyEatenCountdown = 50;
+        mEatenFlashCountdown = std::max(mEatenFlashCountdown, 50);
+        if (mPlantHealth <= 0)
+        {
+            mApp->PlayFoley(FoleyType::FOLEY_SQUISH);
+            Die();
+        }
+        return;
+    }
+
     if (!mIsAsleep)
     {
         if (mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO ||
@@ -3556,9 +3556,9 @@ void Plant::UpdateShooting()
             // 小喷菇的孢子不做纵向偏移：同高度出膛靠间隔就已经横向拉开，而孢子一旦低于地面投影
             //（CheckForHighGround 里 mShadowY - mPosY < 0）就会在出膛瞬间自爆
             Projectile* aProjectile = Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
-            if (aProjectile && aProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA && mPeaBurstShots < 2)
+            if (aProjectile && aProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA && mPeaBurstShots < PEA_BURST_SHOT_COUNT)
             {
-                aProjectile->mPosY += mPeaBurstShots == 1 ? -20.0f : 20.0f;
+                aProjectile->mPosY += mPeaBurstShots == 1 ? -PEA_BURST_VERTICAL_OFFSET : PEA_BURST_VERTICAL_OFFSET;
             }
         }
     }
@@ -3584,8 +3584,17 @@ void Plant::UpdateShooting()
     else if (mSeedType == SeedType::SEED_GATLINGPEA)
     {
         // +Gaga: 四连发的出膛点随 0.9 秒攻击间隔等比提前（原版 68/51/35/18，这里 41/31/21/11），
-        // 保证最短 75 帧的随机间隔下四颗豌豆也都能打出去
-        if (mShootingCounter == 11 || mShootingCounter == 21 || mShootingCounter == 31 || mShootingCounter == 41)
+        // 保证最短 75 帧的随机间隔下四颗豌豆也都能打出去。出膛帧与植物头僵尸共用同一张表
+        bool aFireThisFrame = false;
+        for (int aVolleyIndex = 0; aVolleyIndex < GATLINGPEA_VOLLEY_COUNT; aVolleyIndex++)
+        {
+            if (mShootingCounter == GATLINGPEA_VOLLEY_COUNTERS[aVolleyIndex])
+            {
+                aFireThisFrame = true;
+                break;
+            }
+        }
+        if (aFireThisFrame)
         {
             Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
         }

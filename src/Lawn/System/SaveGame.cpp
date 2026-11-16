@@ -561,6 +561,9 @@ static constexpr const uint32_t PORTABLE_FIELD_TAIL = 100U;
 static constexpr const size_t SAVED_FOLLOWER_COUNT = 4U;
 static constexpr const uint32_t PORTABLE_FIELD_EXTRA_FOLLOWERS = 101U;
 static constexpr const size_t EXTRA_FOLLOWER_COUNT = MAX_ZOMBIE_FOLLOWERS - SAVED_FOLLOWER_COUNT;
+//+Gaga: 植物头僵尸的豌豆三连发进度。旧版读档时该字段缺失，两个值保持 0，
+// 效果就是「本轮没有排队的后续弹丸」，下一轮重新判定
+static constexpr const uint32_t PORTABLE_FIELD_ZOMBIE_PEA_BURST = 102U;
 
 template <typename T>
 static void ResetItemForRead(T& theItem)
@@ -956,6 +959,8 @@ static void SyncProjectileTailPortable(PortableSaveContext& theContext, Projecti
 	theContext.SyncInt32(theProjectile.mCobTargetRow);
 	SyncEnumU32(theContext, theProjectile.mTargetZombieID);
 	theContext.SyncInt32(theProjectile.mLastPortalX);
+	//+Gaga: 蓝火豌豆标记。追加在尾部，旧存档读到这里会按 false 处理
+	theContext.SyncBool(theProjectile.mBlueFire);
 }
 
 static void SyncCoinTailPortable(PortableSaveContext& theContext, Coin& theCoin)
@@ -1821,6 +1826,12 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 			{
 				SyncEnumU32Array(c, &theZombie.mFollowerZombieID[SAVED_FOLLOWER_COUNT], EXTRA_FOLLOWER_COUNT);
 			});
+			//+Gaga: 豌豆头僵尸的三连发队列
+			AppendFieldWithSync(aOut, PORTABLE_FIELD_ZOMBIE_PEA_BURST, [&](PortableSaveContext& c)
+			{
+				c.SyncInt32(theZombie.mPeaBurstShots);
+				c.SyncInt32(theZombie.mPeaBurstDelay);
+			});
 		},
 		[&](uint32_t aFieldId, const unsigned char* aData, size_t aSize, Zombie& theZombie)
 		{
@@ -1832,6 +1843,11 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 			case PORTABLE_FIELD_EXTRA_FOLLOWERS: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c)
 			{
 				SyncEnumU32Array(c, &theZombie.mFollowerZombieID[SAVED_FOLLOWER_COUNT], EXTRA_FOLLOWER_COUNT);
+			}); break;
+			case PORTABLE_FIELD_ZOMBIE_PEA_BURST: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c)
+			{
+				c.SyncInt32(theZombie.mPeaBurstShots);
+				c.SyncInt32(theZombie.mPeaBurstDelay);
 			}); break;
 			default: break;
 			}

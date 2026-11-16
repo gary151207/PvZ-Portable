@@ -57,6 +57,8 @@ static const float FOOTBALL_CHARGE_SPEED_FACTOR = 2.0f;
 static const int FOOTBALL_CHARGE_REST_TICKS = 100;
 //+Gaga: 橄榄球僵尸休息时的待机动画速率
 static const float FOOTBALL_CHARGE_REST_ANIM_RATE = 12.0f;
+//+Gaga: 车类僵尸碾到高坚果时被顶回去的距离（一格 80 像素）
+static const float TALLNUT_CRUSH_KNOCKBACK_X = 80.0f;
 
 ZombieDefinition gZombieDefs[NUM_ZOMBIE_TYPES] = {
     { ZOMBIE_NORMAL,            REANIM_ZOMBIE,              1,      1,      1,      4000,   "ZOMBIE" },
@@ -165,6 +167,8 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mZombiePhase = ZombiePhase::PHASE_ZOMBIE_NORMAL;
     mZombieHeight = ZombieHeight::HEIGHT_ZOMBIE_NORMAL;
     mPhaseCounter = 0;
+    mPeaBurstShots = 0;
+    mPeaBurstDelay = 0;
     mHitUmbrella = false;
     mDroppedLoot = false;
     mKilledBySquash = false;
@@ -695,7 +699,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         aBodyReanim->mFrameBasePose = 0;
         TodScaleRotateTransformMatrix(aAttachEffect->mOffset, 65.0f, -5.0f, 0.2f, -1.0f, 1.0f);
 
-        mPhaseCounter = 150;
+        mPhaseCounter = PEASHOOTER_LAUNCH_RATE_TICKS;
         mVariant = false;
         break;
     }
@@ -789,7 +793,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         aBodyReanim->mFrameBasePose = 0;
         TodScaleRotateTransformMatrix(aAttachEffect->mOffset, 65.0f, -5.0f, 0.2f, -1.0f, 1.0f);
 
-        mPhaseCounter = 150;
+        mPhaseCounter = GATLINGPEA_LAUNCH_RATE_TICKS;
         mVariant = false;
         break;
     }
@@ -2332,10 +2336,113 @@ void Zombie::UpdateZombieImp()
     }
 }
 
+//+Gaga: 植物头僵尸的枪口坐标。取身体 reanim 的 anim_head1 轨道位置，
+// 与植物侧 Fire() 的出膛点算法一致；气球上的豌豆头需要额外扣掉飞行高度
+void Zombie::GetPeaHeadMuzzle(float& theOriginX, float& theOriginY, bool theUseAltitude)
+{
+    Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
+    int aTrackIndex = aBodyReanim->FindTrackIndex("anim_head1");
+    ReanimatorTransform aTransform;
+    aBodyReanim->GetCurrentTransform(aTrackIndex, &aTransform);
+
+    theOriginX = mPosX + aTransform.mTransX - 9.0f;
+    theOriginY = mPosY + aTransform.mTransY + 6.0f;
+    if (theUseAltitude)
+    {
+        theOriginY -= mAltitude;
+    }
+}
+
+//+Gaga: 植物头僵尸打一发豌豆。被魅惑时朝右打僵尸，否则朝左打植物
+Projectile* Zombie::FirePeaHeadShot(float theOriginX, float theOriginY, int theRow)
+{
+    float aOriginX = theOriginX;
+#ifdef DO_FIX_BUGS
+    if (mMindControlled)  // 魅惑修复
+    {
+        aOriginX += 90.0f * mScaleZombie;
+        Projectile* aProjectile = mBoard->AddProjectile(aOriginX, theOriginY, mRenderOrder, theRow, ProjectileType::PROJECTILE_PEA);
+        aProjectile->mDamageRangeFlags = 1;
+        return aProjectile;
+    }
+#endif
+    Projectile* aProjectile = mBoard->AddProjectile(aOriginX, theOriginY, mRenderOrder, theRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
+    aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
+    return aProjectile;
+}
+
+//+Gaga: 机枪射手头的扇形散射，与植物机枪射手共用偏角与飞行速度，方向朝左镜像。
+// 用 MOTION_FAN 处理斜线飞行，行号跟着高度走，可以跨行打植物
+void Zombie::FirePeaHeadFan(float theOriginX, float theOriginY, int theRow)
+{
+#ifdef DO_FIX_BUGS
+    if (mMindControlled)  // 魅惑修复：被魅惑时朝右打僵尸
+    {
+        float aOriginX = theOriginX + 90.0f * mScaleZombie;
+        for (int i = 0; i < REPEATER_FAN_FIRE_ANGLE_COUNT; i++)
+        {
+            Projectile* aProjectile = mBoard->AddProjectile(aOriginX, theOriginY, mRenderOrder, theRow, ProjectileType::PROJECTILE_PEA);
+            aProjectile->mDamageRangeFlags = 1;
+            aProjectile->mMotionType = ProjectileMotion::MOTION_FAN;
+            aProjectile->mVelX = cos(DEG_TO_RAD(REPEATER_FAN_FIRE_ANGLES[i])) * PEA_FLIGHT_SPEED;
+            aProjectile->mVelY = -sin(DEG_TO_RAD(REPEATER_FAN_FIRE_ANGLES[i])) * PEA_FLIGHT_SPEED;
+        }
+        return;
+    }
+#endif
+    for (int i = 0; i < REPEATER_FAN_FIRE_ANGLE_COUNT; i++)
+    {
+        Projectile* aProjectile = mBoard->AddProjectile(theOriginX, theOriginY, mRenderOrder, theRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
+        aProjectile->mMotionType = ProjectileMotion::MOTION_FAN;
+        aProjectile->mVelX = -cos(DEG_TO_RAD(REPEATER_FAN_FIRE_ANGLES[i])) * PEA_FLIGHT_SPEED;
+        aProjectile->mVelY = -sin(DEG_TO_RAD(REPEATER_FAN_FIRE_ANGLES[i])) * PEA_FLIGHT_SPEED;
+    }
+}
+
+//+Gaga: 机枪射手头的四连发出膛帧，与植物共用同一张表
+static bool IsGatlingVolleyCounter(int theCounter)
+{
+    for (int i = 0; i < GATLINGPEA_VOLLEY_COUNT; i++)
+    {
+        if (theCounter == GATLINGPEA_VOLLEY_COUNTERS[i])
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Zombie::UpdateZombiePeaHead()
 {
     if (!mHasHead)
         return;
+
+    // +Gaga: 豌豆头的三连发后续弹丸，与豌豆射手一样每隔 PEA_BURST_INTERVAL_TICKS 帧吐出一发，
+    // 共用第一次开火的射击动画；后两发上下交错，靠高度差把连发的每一发都分得清
+    if (mPeaBurstShots > 0)
+    {
+        if (mPeaBurstDelay > 0)
+        {
+            mPeaBurstDelay--;
+        }
+
+        if (mPeaBurstDelay <= 0)
+        {
+            mPeaBurstDelay = PEA_BURST_INTERVAL_TICKS;
+            mPeaBurstShots--;
+
+            float aBurstOriginX = 0.0f;
+            float aBurstOriginY = 0.0f;
+            GetPeaHeadMuzzle(aBurstOriginX, aBurstOriginY, true);
+
+            Projectile* aProjectile = FirePeaHeadShot(aBurstOriginX, aBurstOriginY, mRow);
+            if (aProjectile && (aProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA ||
+                                aProjectile->mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA))
+            {
+                aProjectile->mPosY += mPeaBurstShots == 1 ? -PEA_BURST_VERTICAL_OFFSET : PEA_BURST_VERTICAL_OFFSET;
+            }
+        }
+    }
 
     if (mPhaseCounter == 35)
     {
@@ -2348,31 +2455,19 @@ void Zombie::UpdateZombiePeaHead()
         aHeadReanim->PlayReanim("anim_head_idle", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 15.0f);
         mApp->PlayFoley(FoleyType::FOLEY_THROW);
 
-        Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
-        int aTrackIndex = aBodyReanim->FindTrackIndex("anim_head1");
-        ReanimatorTransform aTransform;
-        aBodyReanim->GetCurrentTransform(aTrackIndex, &aTransform);
+        float aOriginX = 0.0f;
+        float aOriginY = 0.0f;
+        GetPeaHeadMuzzle(aOriginX, aOriginY, true);
+        FirePeaHeadShot(aOriginX, aOriginY, mRow);
 
-        float aOriginX = mPosX + aTransform.mTransX - 9.0f;
-        float aOriginY = mPosY + aTransform.mTransY + 6.0f - mAltitude;
-#ifdef DO_FIX_BUGS
-        if (mMindControlled)  // 魅惑修复
+        // +Gaga: 每一轮开火判定一次，命中就排入两发后续弹丸凑成三连发（与豌豆射手一致）
+        if (Rand(100) < PEA_BURST_CHANCE_PERCENT)
         {
-            aOriginX += 90.0f * mScaleZombie;
-            Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_PEA);
-            aProjectile->mDamageRangeFlags = 1;
+            mPeaBurstShots = PEA_BURST_SHOT_COUNT;
+            mPeaBurstDelay = PEA_BURST_INTERVAL_TICKS;
         }
-        else
-        {
-            Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-            aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-        }
-#else
-        Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-        aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-#endif
 
-        mPhaseCounter = 150;
+        mPhaseCounter = PEASHOOTER_LAUNCH_RATE_TICKS - Rand(PLANT_LAUNCH_JITTER_TICKS);
     }
 }
 
@@ -2454,44 +2549,33 @@ void Zombie::UpdateZombieGatlingHead()
     if (!mHasHead)
         return;
 
-    if (mPhaseCounter == 100)
+    // +Gaga: 机枪射手头的周期与四连发节奏跟植物机枪射手完全一致：
+    // 0.75~0.90 秒一轮，动画在压缩后的 60 帧处开播，出膛帧 41/31/21/11
+    if (mPhaseCounter == GATLINGPEA_SHOOTING_COUNTER)
     {
         Reanimation* aHeadReanim = mApp->ReanimationGet(mSpecialHeadReanimID);
-        aHeadReanim->PlayReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 38.0f);
+        aHeadReanim->PlayReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, GATLINGPEA_SHOOT_ANIM_RATE);
     }
-    else if (mPhaseCounter == 18 || mPhaseCounter == 35 || mPhaseCounter == 51 || mPhaseCounter == 68)
+    else if (IsGatlingVolleyCounter(mPhaseCounter))
     {
         mApp->PlayFoley(FoleyType::FOLEY_THROW);
 
-        Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
-        int aTrackIndex = aBodyReanim->FindTrackIndex("anim_head1");
-        ReanimatorTransform aTransform;
-        aBodyReanim->GetCurrentTransform(aTrackIndex, &aTransform);
+        float aOriginX = 0.0f;
+        float aOriginY = 0.0f;
+        GetPeaHeadMuzzle(aOriginX, aOriginY, false);
+        FirePeaHeadShot(aOriginX, aOriginY, mRow);
 
-        float aOriginX = mPosX + aTransform.mTransX - 9.0f;
-        float aOriginY = mPosY + aTransform.mTransY + 6.0f;
-#ifdef DO_FIX_BUGS
-        if (mMindControlled)  // 魅惑修复
+        // +Gaga: 每一发都有 50% 概率再扇形散射四颗豌豆，与机枪射手共用概率与偏角
+        if (Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
         {
-            aOriginX += 90.0f * mScaleZombie;
-            Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_PEA);
-            aProjectile->mDamageRangeFlags = 1;
+            FirePeaHeadFan(aOriginX, aOriginY, mRow);
         }
-        else
-        {
-            Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-            aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-        }
-#else
-        Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder, mRow, ProjectileType::PROJECTILE_ZOMBIE_PEA);
-        aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
-#endif
     }
     else if (mPhaseCounter == 0)
     {
         Reanimation* aHeadReanim = mApp->ReanimationGet(mSpecialHeadReanimID);
         aHeadReanim->PlayReanim("anim_head_idle", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 15.0f);
-        mPhaseCounter = 150;
+        mPhaseCounter = GATLINGPEA_LAUNCH_RATE_TICKS - Rand(PLANT_LAUNCH_JITTER_TICKS);
     }
 }
 
@@ -6519,6 +6603,9 @@ Zombie* Zombie::FindZombieTarget()
 
 void Zombie::SquishAllInSquare(int theX, int theY, ZombieAttackType theAttackType)
 {
+    bool aKnockBackVehicle = false;
+    float aKnockBackX = 0.0f;
+
     Plant* aPlant = nullptr;
     while (mBoard->IteratePlants(aPlant))
     {
@@ -6529,12 +6616,39 @@ void Zombie::SquishAllInSquare(int theX, int theY, ZombieAttackType theAttackTyp
                 continue;
             }
 
-            if (aPlant->mSeedType != SeedType::SEED_SPIKEROCK)
+            if (aPlant->mSeedType == SeedType::SEED_SPIKEROCK)
             {
-                mBoard->mPlantsEaten++;
-                aPlant->Squish();
+                continue;
             }
+
+            //+Gaga: 高坚果被碾压时只掉血、不被压扁；若来源是车类僵尸，再把它顶回高坚果右侧一格
+            if (aPlant->mSeedType == SeedType::SEED_TALLNUT)
+            {
+                bool aWasDead = aPlant->mDead;
+                aPlant->Squish();
+                if (!aWasDead && aPlant->mDead)
+                {
+                    mBoard->mPlantsEaten++;
+                }
+
+                if (mZombieType == ZombieType::ZOMBIE_ZAMBONI || mZombieType == ZombieType::ZOMBIE_CATAPULT)
+                {
+                    aKnockBackVehicle = true;
+                    aKnockBackX = std::max(aKnockBackX, std::max(mPosX + TALLNUT_CRUSH_KNOCKBACK_X, aPlant->mX + TALLNUT_CRUSH_KNOCKBACK_X));
+                }
+                continue;
+            }
+
+            mBoard->mPlantsEaten++;
+            aPlant->Squish();
         }
+    }
+
+    //+Gaga: 车体判定框很宽，除了后退一格，还要保证它不再压在高坚果上，免得下一帧立刻再碾一次
+    if (aKnockBackVehicle && !IsDeadOrDying())
+    {
+        mPosX = std::max(mPosX, aKnockBackX);
+        mX = static_cast<int>(mPosX);
     }
 }
 
@@ -8605,7 +8719,7 @@ void Zombie::RemoveButter()
             }
             else if (mZombieType == ZombieType::ZOMBIE_GATLING_HEAD && aHeadReanim->IsAnimPlaying("anim_shooting"))
             {
-                aHeadReanim->mAnimRate = 38.0f;
+                aHeadReanim->mAnimRate = GATLINGPEA_SHOOT_ANIM_RATE;
             }
             else
             {

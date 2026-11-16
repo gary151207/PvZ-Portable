@@ -97,6 +97,7 @@ public:
 };
 
 class Plant;
+class Projectile;
 class Reanimation;
 class TodParticleSystem;
 class Zombie : public GameObject
@@ -130,6 +131,9 @@ public:
     int32_t                         mZombieAge;
     ZombieHeight                    mZombieHeight;
     int32_t                         mPhaseCounter;
+    // +Gaga: 植物头僵尸的豌豆三连发（与豌豆射手共用同一套节奏）
+    int32_t                         mPeaBurstShots;
+    int32_t                         mPeaBurstDelay;
     int32_t                         mFromWave;
     bool                            mDroppedLoot;
     // +Gaga: 被窝瓜压死。压死时留下标记，掉落判定据此跳过概率、必定掉一枚金币
@@ -399,6 +403,9 @@ public:
     void                            BossHeadSpitEffect();
     void                            DrawBossFireBall(Graphics* g);
     void                            UpdateZombiePeaHead();
+    void                            GetPeaHeadMuzzle(float& theOriginX, float& theOriginY, bool theUseAltitude);
+    Projectile*                     FirePeaHeadShot(float theOriginX, float theOriginY, int theRow);
+    void                            FirePeaHeadFan(float theOriginX, float theOriginY, int theRow);
     void                            UpdateZombieJalapenoHead();
     void                            ApplyBossSmokeParticles(bool theEnable);
     void                            UpdateZombiquarium();

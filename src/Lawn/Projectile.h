@@ -68,6 +68,7 @@ public:
     bool                    mOnHighGround;
     int32_t                 mDamageRangeFlags;
     int32_t                 mHitTorchwoodGridX;
+    bool                    mBlueFire;  // +Gaga: 火炬树桩点燃时随机变异出的蓝火豌豆
     AttachmentID            mAttachmentID;
     float                   mCobTargetX;
     int32_t                 mCobTargetRow;
@@ -92,6 +93,7 @@ public:
     bool                    CantHitHighGround();
     void                    DoSplashDamage(Zombie* theZombie);
     ProjectileDefinition&   GetProjectileDef();
+    int                     GetDamage();
     unsigned int            GetDamageFlags(Zombie* theZombie/* = nullptr*/);
     Rect                    GetProjectileRect();
     void                    UpdateNormalMotion();

@@ -564,6 +564,7 @@ static constexpr const size_t EXTRA_FOLLOWER_COUNT = MAX_ZOMBIE_FOLLOWERS - SAVE
 //+Gaga: 植物头僵尸的豌豆三连发进度。旧版读档时该字段缺失，两个值保持 0，
 // 效果就是「本轮没有排队的后续弹丸」，下一轮重新判定
 static constexpr const uint32_t PORTABLE_FIELD_ZOMBIE_PEA_BURST = 102U;
+static constexpr const uint32_t PORTABLE_FIELD_CACTUS_SPIKE_HITS = 103U;
 
 template <typename T>
 static void ResetItemForRead(T& theItem)
@@ -1884,6 +1885,14 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 		{
 			WriteGameObjectField(aOut, 1U, theProjectile);
 			AppendFieldWithSync(aOut, PORTABLE_FIELD_TAIL, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); });
+			auto aHits = theBoard->mCactusSpikeHits.find(&theProjectile);
+			if (aHits != theBoard->mCactusSpikeHits.end())
+			{
+				AppendFieldWithSync(aOut, PORTABLE_FIELD_CACTUS_SPIKE_HITS, [&](PortableSaveContext& c)
+				{
+					SyncEnumU32Array(c, aHits->second.data(), aHits->second.size());
+				});
+			}
 		},
 		[&](uint32_t aFieldId, const unsigned char* aData, size_t aSize, Projectile& theProjectile)
 		{
@@ -1893,6 +1902,20 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 			case 2U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mMotionType); break; // legacy
 			case 3U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mFrame); break; // legacy
 			case PORTABLE_FIELD_TAIL: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); }); break;
+			case PORTABLE_FIELD_CACTUS_SPIKE_HITS:
+			{
+				size_t aCount = aSize / sizeof(uint32_t);
+				if (aSize % sizeof(uint32_t) != 0 || aCount == 0 || aCount > theBoard->mZombies.mMaxSize)
+					break;
+
+				std::vector<ZombieID> aHits(aCount);
+				if (ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncEnumU32Array(c, aHits.data(), aHits.size()); }) &&
+					std::is_sorted(aHits.begin(), aHits.end()))
+				{
+					theBoard->mCactusSpikeHits.insert_or_assign(&theProjectile, std::move(aHits));
+				}
+				break;
+			}
 			default: break;
 			}
 		});
@@ -2638,6 +2661,7 @@ static bool LawnLoadGameV4(Board* theBoard, const std::string& theFilePath)
 	if (aCrc != aHeader.mPayloadCrc)
 		return false;
 
+	theBoard->mCactusSpikeHits.clear();
 	TLVReader aReader(aPayload, aHeader.mPayloadSize);
 	bool aBaseLoaded = false;
 	while (aReader.mOk && aReader.mPos < aReader.mSize)
@@ -3104,6 +3128,7 @@ bool LawnLoadGame(Board* theBoard, const std::string& theFilePath)
 		return false;
 	}
 
+	theBoard->mCactusSpikeHits.clear();
 	SyncBoard(aContext, theBoard);
 	if (aContext.mFailed)
 	{

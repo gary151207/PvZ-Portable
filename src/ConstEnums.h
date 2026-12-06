@@ -821,7 +821,9 @@ enum ProjectileType : int32_t
     PROJECTILE_BUTTER = 12,  // 黄油
     PROJECTILE_ZOMBIE_PEA = 13,  // 僵尸豌豆
     PROJECTILE_ICE_SPIKE = 14,  // 冻结冰锥
-    NUM_PROJECTILES = 15
+    PROJECTILE_CACTUS_SPIKE = 15,
+    PROJECTILE_CACTUS_SPIKE_WHITE = 16,
+    NUM_PROJECTILES = 17
 };
 enum ReanimationType : uint32_t {
     REANIM_NONE = static_cast<uint32_t>(-1),

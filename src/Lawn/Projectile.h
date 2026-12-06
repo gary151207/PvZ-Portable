@@ -91,6 +91,7 @@ public:
     void                    UpdateLobMotion();
     void                    CheckForHighGround();
     bool                    CantHitHighGround();
+    bool                    IsCactusSpike() const;
     void                    DoSplashDamage(Zombie* theZombie);
     ProjectileDefinition&   GetProjectileDef();
     int                     GetDamage();

@@ -23,6 +23,8 @@
 #define __BOARD_H__
 
 #include <cstdint>
+#include <unordered_map>
+#include <vector>
 
 #include "../ConstEnums.h"
 #include "../Sexy.TodLib/DataArray.h"
@@ -167,6 +169,8 @@ public:
 	//_Font*							mDebugFont;
 	CutScene*						mCutScene;
 	Challenge*						mChallenge;
+	// Keep dynamic state outside the region copied by the legacy save loader.
+	std::unordered_map<const Projectile*, std::vector<ZombieID>> mCactusSpikeHits;
 	bool							mPaused;
 	GridSquareType					mGridSquareType[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
 	int32_t							mGridCelLook[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];

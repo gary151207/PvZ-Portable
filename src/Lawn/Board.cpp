@@ -9564,6 +9564,8 @@ void Board::ProcessDeleteQueue()
 		{
 			if (aProjectile->mDead)
 			{
+				if (!mCactusSpikeHits.empty())
+					mCactusSpikeHits.erase(aProjectile);
 				mProjectiles.DataArrayFree(aProjectile);
 			}
 		}

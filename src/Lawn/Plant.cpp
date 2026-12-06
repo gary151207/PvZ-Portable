@@ -61,6 +61,7 @@ static const float POTATO_MINE_REBURROW_ANIM_RATE = 18.0f;
 static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 //+Gaga: 寒冰射手每次开火时射出冻结冰锥的概率（百分比）
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
+static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
 //+Gaga: 双发射手/机枪射手的扇形散射概率与偏角、机枪射手的攻击间隔与四连发压缩参数、
 // 豌豆飞行速度都放在 Plant.h 的共享常量里，植物头僵尸复用同一份数值
 //+Gaga: 三线射手每次齐射时再额外扇形散射四颗豌豆的概率（百分比）
@@ -4940,6 +4941,10 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         aProjectileType = ProjectileType::PROJECTILE_PUFF;
         break;
     case SeedType::SEED_CACTUS:
+        aProjectileType = Sexy::Rand(100) < CACTUS_WHITE_SPIKE_CHANCE_PERCENT
+            ? ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE
+            : ProjectileType::PROJECTILE_CACTUS_SPIKE;
+        break;
     case SeedType::SEED_CATTAIL:
         aProjectileType = ProjectileType::PROJECTILE_SPIKE;
         break;

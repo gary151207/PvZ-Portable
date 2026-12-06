@@ -213,6 +213,7 @@
 <Image id="PROJECTILESNOWPEA" path="projectilesnowpea" />
 <Image id="PROJECTILE_ICE_SPIKE" path="ProjectileIceSpike" />
 <Image id="PROJECTILECACTUS" path="ProjectileCactus" />
+<Image id="PROJECTILE_CACTUS_WHITE" path="ProjectileCactusWhite" />
 <Image id="DIRTSMALL" path="dirtsmall" cols="8" rows="2" />
 <Image id="DIRTBIG" path="dirtbig" cols="4" rows="2" />
 <Image id="ROCKSMALL" path="RockSmall" cols="8" rows="2" />

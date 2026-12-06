@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -39,6 +40,7 @@ static const int ICE_SPIKE_FREEZE_CHANCE_PERCENT = 50;
 static const int BLUE_FIRE_CHANCE_PERCENT = 10;
 //+Gaga: 蓝火豌豆的直击与溅射伤害（溅射不衰减）
 static const int BLUE_FIRE_DAMAGE = 80;
+static constexpr int CACTUS_SPIKE_PENETRATIONS = 5;
 
 //+Gaga: 把火焰动画染成蓝火：先压掉原本的黄色，再盖一层半透明蓝色
 static void TintReanimBlue(Reanimation* theReanim)
@@ -63,7 +65,9 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_COBBIG,        0,  300 },
 	{ ProjectileType::PROJECTILE_BUTTER,        0,  40  },
 	{ ProjectileType::PROJECTILE_ZOMBIE_PEA,    0,  20  },
-	{ ProjectileType::PROJECTILE_ICE_SPIKE,     0,  20  }
+	{ ProjectileType::PROJECTILE_ICE_SPIKE,     0,  20  },
+	{ ProjectileType::PROJECTILE_CACTUS_SPIKE,  0,  20  },
+	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 }
 };
 
 Projectile::Projectile()
@@ -245,6 +249,13 @@ Zombie* Projectile::FindCollisionTarget()
 	Rect aProjectileRect = GetProjectileRect();
 	Zombie* aBestZombie = nullptr;
 	int aMinX = 0;
+	const std::vector<ZombieID>* aSpikeHits = nullptr;
+	if (IsCactusSpike())
+	{
+		auto aHits = mBoard->mCactusSpikeHits.find(this);
+		if (aHits != mBoard->mCactusSpikeHits.end())
+			aSpikeHits = &aHits->second;
+	}
 
 	Zombie* aZombie = nullptr;
 	while (mBoard->IterateZombies(aZombie))
@@ -264,6 +275,9 @@ Zombie* Projectile::FindCollisionTarget()
 			Rect aZombieRect = aZombie->GetZombieRect();
 			if (GetRectOverlap(aProjectileRect, aZombieRect) > 0)
 			{
+				if (aSpikeHits && std::binary_search(aSpikeHits->begin(), aSpikeHits->end(), mBoard->ZombieGetID(aZombie)))
+					continue;
+
 				if (aBestZombie == nullptr || aZombie->mX < aMinX)
 				{
 					aBestZombie = aZombie;
@@ -339,8 +353,7 @@ void Projectile::CheckForCollision()
 		return;
 	}
 
-	Zombie* aZombie = FindCollisionTarget();
-	if (aZombie)
+	while (Zombie* aZombie = FindCollisionTarget())
 	{
 		if (aZombie->mOnHighGround && CantHitHighGround())
 		{
@@ -348,7 +361,15 @@ void Projectile::CheckForCollision()
 		}
 
 		DoImpact(aZombie);
+		if (!IsCactusSpike() || mDead)
+			return;
 	}
+}
+
+bool Projectile::IsCactusSpike() const
+{
+	return mProjectileType == ProjectileType::PROJECTILE_CACTUS_SPIKE ||
+		mProjectileType == ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE;
 }
 
 bool Projectile::CantHitHighGround()
@@ -375,6 +396,7 @@ void Projectile::CheckForHighGround()
 		mProjectileType == ProjectileType::PROJECTILE_ICE_SPIKE ||
 		mProjectileType == ProjectileType::PROJECTILE_FIREBALL ||
 		mProjectileType == ProjectileType::PROJECTILE_SPIKE ||
+		IsCactusSpike() ||
 		mProjectileType == ProjectileType::PROJECTILE_COBBIG)
 	{
 		if (aShadowDelta < 28.0f)
@@ -859,6 +881,23 @@ void Projectile::DoImpact(Zombie* theZombie)
 {
 	PlayImpactSound(theZombie);
 
+	if (theZombie && IsCactusSpike())
+	{
+		auto& aHits = mBoard->mCactusSpikeHits[this];
+		bool aWhiteSpike = mProjectileType == ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE;
+		if (aWhiteSpike)
+		{
+			// 丢弃已经释放的僵尸 ID，保留当前还在场上的所有命中记录。
+			std::erase_if(aHits, [&](ZombieID theID) { return mBoard->ZombieTryToGet(theID) == nullptr; });
+		}
+		ZombieID aZombieID = mBoard->ZombieGetID(theZombie);
+		aHits.insert(std::lower_bound(aHits.begin(), aHits.end(), aZombieID), aZombieID);
+		theZombie->TakeDamage(GetDamage(), GetDamageFlags(theZombie));
+		if (!aWhiteSpike && aHits.size() > CACTUS_SPIKE_PENETRATIONS)
+			Die();
+		return;
+	}
+
 	if (IsSplashDamage(theZombie))
 	{
 		if (mProjectileType == ProjectileType::PROJECTILE_FIREBALL && theZombie)
@@ -1001,7 +1040,7 @@ void Projectile::Update()
 		mProjectileType == ProjectileType::PROJECTILE_BUTTER || 
 		mProjectileType == ProjectileType::PROJECTILE_COBBIG || 
 		mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA || 
-		mProjectileType == ProjectileType::PROJECTILE_SPIKE)
+		mProjectileType == ProjectileType::PROJECTILE_SPIKE || IsCactusSpike())
 	{
 		aTime = 0;
 	}
@@ -1046,7 +1085,11 @@ void Projectile::Draw(Graphics* g)
 		aImage = nullptr;
 		break;
 	case ProjectileType::PROJECTILE_SPIKE:
+	case ProjectileType::PROJECTILE_CACTUS_SPIKE:
 		aImage = IMAGE_PROJECTILECACTUS;
+		break;
+	case ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE:
+		aImage = IMAGE_PROJECTILE_CACTUS_WHITE;
 		break;
 	case ProjectileType::PROJECTILE_STAR:
 		aImage = IMAGE_PROJECTILE_STAR;
@@ -1237,7 +1280,7 @@ Rect Projectile::GetProjectileRect()
 	{
 		return Rect(mX, mY, mWidth - 10, mHeight);
 	}
-	else if (mProjectileType == ProjectileType::PROJECTILE_SPIKE)
+	else if (mProjectileType == ProjectileType::PROJECTILE_SPIKE || IsCactusSpike())
 	{
 		return Rect(mX - 25, mY, mWidth + 25, mHeight);
 	}

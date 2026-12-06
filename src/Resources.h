@@ -1434,6 +1434,7 @@ namespace Sexy
 	extern Image* IMAGE_PRESENT;
 	extern Image* IMAGE_PRESENTOPEN;
 	extern Image* IMAGE_PROJECTILECACTUS;
+	extern Image* IMAGE_PROJECTILE_CACTUS_WHITE;
 	extern Image* IMAGE_PROJECTILEPEA;
 	extern Image* IMAGE_PROJECTILESNOWPEA;
 	extern Image* IMAGE_PROJECTILE_ICE_SPIKE;

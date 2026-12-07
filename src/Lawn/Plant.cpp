@@ -62,6 +62,8 @@ static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 //+Gaga: 寒冰射手每次开火时射出冻结冰锥的概率（百分比）
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
 static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
+static const int SPLITPEA_FIRE_PEA_CHANCE_PERCENT = 20;
+static const int SPLITPEA_FIRE_PEA_HEIGHT_OFFSET = 16;
 //+Gaga: 双发射手/机枪射手的扇形散射概率与偏角、机枪射手的攻击间隔与四连发压缩参数、
 // 豌豆飞行速度都放在 Plant.h 的共享常量里，植物头僵尸复用同一份数值
 //+Gaga: 三线射手每次齐射时再额外扇形散射四颗豌豆的概率（百分比）
@@ -1003,23 +1005,24 @@ void Plant::StarFruitFire()
     }
 }
 
-void Plant::FanFire(int theOriginX, int theOriginY, int theRow, const float* theAngles, int theShotCount)
+void Plant::FanFire(int theOriginX, int theOriginY, int theRow, const float* theAngles, int theShotCount, PlantWeapon thePlantWeapon)
 {
     // +Gaga: 扇形散射的通用实现，所有豌豆都以同一出膛点为原点，按各自偏角斜着飞出去；
     // 用 MOTION_FAN 处理斜线飞行：每帧两轴一起推进，行号跟着高度走（详见 Projectile::UpdateNormalMotion）
+    const float aHorizontalSpeed = thePlantWeapon == PlantWeapon::WEAPON_SECONDARY ? -PEA_FLIGHT_SPEED : PEA_FLIGHT_SPEED;
     for (int i = 0; i < theShotCount; i++)
     {
         Projectile* aProjectile = mBoard->AddProjectile(theOriginX, theOriginY, mRenderOrder - 1, theRow, ProjectileType::PROJECTILE_PEA);
-        aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+        aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
         aProjectile->mMotionType = ProjectileMotion::MOTION_FAN;
-        aProjectile->mVelX = cos(DEG_TO_RAD(theAngles[i])) * PEA_FLIGHT_SPEED;
+        aProjectile->mVelX = cos(DEG_TO_RAD(theAngles[i])) * aHorizontalSpeed;
         aProjectile->mVelY = -sin(DEG_TO_RAD(theAngles[i])) * PEA_FLIGHT_SPEED;
     }
 }
 
-void Plant::RepeaterFanFire(int theOriginX, int theOriginY, int theRow)
+void Plant::RepeaterFanFire(int theOriginX, int theOriginY, int theRow, PlantWeapon thePlantWeapon)
 {
-    FanFire(theOriginX, theOriginY, theRow, REPEATER_FAN_FIRE_ANGLES, 4);
+    FanFire(theOriginX, theOriginY, theRow, REPEATER_FAN_FIRE_ANGLES, REPEATER_FAN_FIRE_ANGLE_COUNT, thePlantWeapon);
 }
 
 void Plant::ThreepeaterFanFire(int theOriginX, int theOriginY, int theRow)
@@ -1041,7 +1044,7 @@ void Plant::ThreepeaterFanFire(int theOriginX, int theOriginY, int theRow)
         aAngles[i] = THREEPEATER_FAN_FIRE_ANGLES[aAngleIndices[i]];
     }
 
-    FanFire(theOriginX, theOriginY, theRow, aAngles, THREEPEATER_FAN_FIRE_SHOTS);
+    FanFire(theOriginX, theOriginY, theRow, aAngles, THREEPEATER_FAN_FIRE_SHOTS, PlantWeapon::WEAPON_PRIMARY);
 }
 
 void Plant::FumeShroomSporeFire()
@@ -4982,6 +4985,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         mApp->PlayFoley(FoleyType::FOLEY_PUFF);
     }
 
+    const bool aSplitPeaRearShot = mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY;
     int aOriginX, aOriginY;
     if (mSeedType == SeedType::SEED_PUFFSHROOM)
     {
@@ -5045,7 +5049,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         GetPeaHeadOffset(aOffsetX, aOffsetY);
         aOriginY = mY + aOffsetY - 33;
 
-        if (thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
+        if (aSplitPeaRearShot)
         {
             aOriginX = mX + aOffsetX - 64;
         }
@@ -5173,7 +5177,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
     {
         aProjectile->mMotionType = ProjectileMotion::MOTION_PUFF;
     }
-    else if (mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
+    else if (aSplitPeaRearShot)
     {
         aProjectile->mMotionType = ProjectileMotion::MOTION_BACKWARDS;
     }
@@ -5199,11 +5203,20 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         aProjectile->mCobTargetRow = mBoard->PixelToGridYKeepOnBoard(mTargetX, mTargetY);
     }
 
-    // +Gaga: 双发射手与机枪射手每打出一颗豌豆，都有 50% 概率再朝 ±45°、±60° 额外扇形射出四颗豌豆
-    if ((mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_GATLINGPEA) &&
+    // +Gaga: 双发射手、机枪射手和裂荚射手后头每颗豌豆各有 50% 概率触发四颗扇形散射。
+    if ((mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_GATLINGPEA || aSplitPeaRearShot) &&
         Sexy::Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
     {
-        RepeaterFanFire(aOriginX, aOriginY, theRow);
+        RepeaterFanFire(aOriginX, aOriginY, theRow, thePlantWeapon);
+    }
+    if (mSeedType == SeedType::SEED_SPLITPEA && thePlantWeapon == PlantWeapon::WEAPON_PRIMARY &&
+        Sexy::Rand(100) < SPLITPEA_FIRE_PEA_CHANCE_PERCENT)
+    {
+        Projectile* aFirePea = mBoard->AddProjectile(aOriginX, aOriginY - SPLITPEA_FIRE_PEA_HEIGHT_OFFSET,
+            aProjectile->mRenderOrder, theRow, ProjectileType::PROJECTILE_PEA);
+        aFirePea->mDamageRangeFlags = aProjectile->mDamageRangeFlags;
+        aFirePea->IgniteToFireball();
+        mApp->PlayFoley(FoleyType::FOLEY_FIREPEA);
     }
 
     return aProjectile;

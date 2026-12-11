@@ -51,12 +51,16 @@ static const int CONEHEAD_REGEN_HEAL_MAX = 15;
 static const int NEWSPAPER_MAD_EAT_DAMAGE_FACTOR = 5;
 //+Gaga: 撑杆僵尸移速倍率（跑动与丢杆后的步行都按此倍率加速）
 static const float POLEVAULTER_SPEED_FACTOR = 2.0f;
+static constexpr float POGO_BOUNCE_SPEED = 0.45f;
+static constexpr float POGO_LONG_BOUNCE_MULTIPLIER = 2.0f;
 //+Gaga: 橄榄球僵尸冲锋时的移速倍率
 static const float FOOTBALL_CHARGE_SPEED_FACTOR = 2.0f;
 //+Gaga: 橄榄球僵尸碾压第一个植物后的休息帧数，逻辑帧率 100fps，100 帧即 1 秒
 static const int FOOTBALL_CHARGE_REST_TICKS = 100;
 //+Gaga: 橄榄球僵尸休息时的待机动画速率
 static const float FOOTBALL_CHARGE_REST_ANIM_RATE = 12.0f;
+//+Gaga: 橄榄球僵尸冲锋撞到植物时造成的伤害（不再直接压扁，而是按固定伤害结算）
+static const int FOOTBALL_CHARGE_DAMAGE = 1000;
 //+Gaga: 车类僵尸碾到高坚果时被顶回去的距离（一格 80 像素）
 static const float TALLNUT_CRUSH_KNOCKBACK_X = 80.0f;
 
@@ -574,6 +578,10 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         mVariant = false;
         mZombiePhase = ZombiePhase::PHASE_POGO_BOUNCING;
         mPhaseCounter = Rand(POGO_BOUNCE_TIME) + 1;
+        if (IsOnBoard() && Rand(2) == 0)
+        {
+            mVelX *= POGO_LONG_BOUNCE_MULTIPLIER;
+        }
         mHasObject = true;
         mBodyHealth = 500;
         mZombieAttackRect = Rect(10, 0, 30, 115);
@@ -1173,8 +1181,12 @@ void Zombie::PickRandomSpeed()
     {
         mVelX = 0.4f;
     }
-    else if (mZombieType == ZombieType::ZOMBIE_DANCER || mZombieType == ZombieType::ZOMBIE_BACKUP_DANCER || 
-        mZombieType == ZombieType::ZOMBIE_POGO || mZombieType == ZombieType::ZOMBIE_FLAG)
+    else if (mZombieType == ZombieType::ZOMBIE_POGO)
+    {
+        mVelX = POGO_BOUNCE_SPEED;
+    }
+    else if (mZombieType == ZombieType::ZOMBIE_DANCER || mZombieType == ZombieType::ZOMBIE_BACKUP_DANCER ||
+        mZombieType == ZombieType::ZOMBIE_FLAG)
     {
         mVelX = 0.45f;
     }
@@ -1462,49 +1474,44 @@ void Zombie::UpdateZombiePogo()
         mAltitude += HIGH_GROUND_HEIGHT;
     }
 
-    if (mZombiePhase == ZombiePhase::PHASE_POGO_FORWARD_BOUNCE_2 && mPhaseCounter == 70)
-    {
-        Plant* aPlant = FindPlantTarget(ZombieAttackType::ATTACKTYPE_VAULT);
-        if (aPlant && aPlant->mSeedType == SeedType::SEED_TALLNUT)
-        {
-            mApp->PlayFoley(FoleyType::FOLEY_BONK);
-            mApp->AddTodParticle(aPlant->mX + 60, aPlant->mY - 20, mRenderOrder + 1, ParticleEffect::PARTICLE_TALL_NUT_BLOCK);
+    bool aForwardBounce = mZombiePhase == ZombiePhase::PHASE_POGO_FORWARD_BOUNCE_2 ||
+        mZombiePhase == ZombiePhase::PHASE_POGO_FORWARD_BOUNCE_7;
+    if (!aForwardBounce && mPhaseCounter != 0)
+        return;
 
-            mShieldType = ShieldType::SHIELDTYPE_NONE;
-            PogoBreak(0U);
-            return;
-        }
+    Plant* aPlant = IsOnBoard() ? FindPlantTarget(ZombieAttackType::ATTACKTYPE_VAULT) : nullptr;
+    if (aForwardBounce && aPlant && aPlant->mSeedType == SeedType::SEED_TALLNUT)
+    {
+        mApp->PlayFoley(FoleyType::FOLEY_BONK);
+        mApp->AddTodParticle(aPlant->mX + 60, aPlant->mY - 20, mRenderOrder + 1, ParticleEffect::PARTICLE_TALL_NUT_BLOCK);
+
+        PogoBreak(0U);
+        return;
     }
 
     if (mPhaseCounter != 0)
         return;
 
-    Plant* aPlant = nullptr;
-    if (IsOnBoard())
-    {
-        aPlant = FindPlantTarget(ZombieAttackType::ATTACKTYPE_VAULT);
-    }
     if (aPlant == nullptr)
     {
         mZombiePhase = ZombiePhase::PHASE_POGO_BOUNCING;
-
         PickRandomSpeed();
-        mPhaseCounter = POGO_BOUNCE_TIME;
-        return;
     }
-
-    if (mZombiePhase == ZombiePhase::PHASE_POGO_HIGH_BOUNCE_1)
+    else if (mZombiePhase == ZombiePhase::PHASE_POGO_HIGH_BOUNCE_1)
     {
         mZombiePhase = ZombiePhase::PHASE_POGO_FORWARD_BOUNCE_2;
         mVelX = (mX - aPlant->mX + 60) / static_cast<float>(POGO_BOUNCE_TIME);  // 速度 = 跳跃距离 / 跳跃时间
-        mPhaseCounter = POGO_BOUNCE_TIME;
     }
     else
     {
         mZombiePhase = ZombiePhase::PHASE_POGO_HIGH_BOUNCE_1;
         mVelX = 0.0f;
-        mPhaseCounter = POGO_BOUNCE_TIME;
     }
+    if (IsOnBoard() && Rand(2) == 0)
+    {
+        mVelX *= POGO_LONG_BOUNCE_MULTIPLIER;
+    }
+    mPhaseCounter = POGO_BOUNCE_TIME;
 }
 
 void Zombie::ZombieCatapultFire(Plant* thePlant)
@@ -1691,7 +1698,7 @@ void Zombie::UpdateZombieNewspaper()
     }
 }
 
-//+Gaga: 橄榄球僵尸冲锋时直接碾压碰到的植物，碾到第一株后原地休息 1 秒，再恢复正常行走/啃食
+//+Gaga: 橄榄球僵尸冲锋时撞到植物就造成固定伤害，撞到第一株后原地休息 1 秒，再恢复正常行走/啃食
 void Zombie::UpdateZombieFootball()
 {
     //+Gaga: 被魅惑的橄榄球僵尸是玩家这边的，冲锋不能替敌方碾压植物，直接按普通僵尸走路
@@ -1704,9 +1711,9 @@ void Zombie::UpdateZombieFootball()
 
     if (mZombiePhase == ZombiePhase::PHASE_FOOTBALL_CHARGING)
     {
-        if (CheckSquish(ZombieAttackType::ATTACKTYPE_DRIVE_OVER))
+        if (CheckChargeHit(FOOTBALL_CHARGE_DAMAGE))
         {
-            //+Gaga: 碾压可能触发土豆雷/樱桃炸弹等爆炸，若僵尸已被炸死就不要再切到休息状态
+            //+Gaga: 撞击可能触发土豆雷/樱桃炸弹等爆炸，若僵尸已被炸死就不要再切到休息状态
             if (IsDeadOrDying())
             {
                 return;
@@ -4177,14 +4184,22 @@ void Zombie::UpdateZombieWalking()
             aSpeed *= ICE_SLIDE_SPEED_FACTOR;
         }
 
-        if (IsWalkingBackwards() || mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN)
+        float aMoveX = (IsWalkingBackwards() || mZombiePhase == ZombiePhase::PHASE_DANCER_DANCING_IN) ? aSpeed : -aSpeed;
+        if (mZombiePhase == ZombiePhase::PHASE_POGO_BOUNCING && mVelX > POGO_BOUNCE_SPEED && IsOnBoard())
         {
-            mPosX += aSpeed;
+            Plant* aPlant = FindPlantTarget(ZombieAttackType::ATTACKTYPE_VAULT);
+            if (aPlant && aPlant->mSeedType == SeedType::SEED_TALLNUT)
+            {
+                Rect aNextAttackRect = GetZombieAttackRect();
+                aNextAttackRect.mX += static_cast<int>(mPosX + aMoveX) - mX;
+                if (GetRectOverlap(aNextAttackRect, aPlant->GetPlantRect()) < 20)
+                {
+                    // 长跳落地后仍能发现高坚果，进入原有的高跳和撞击流程。
+                    aMoveX = 0.0f;
+                }
+            }
         }
-        else
-        {
-            mPosX -= aSpeed;
-        }
+        mPosX += aMoveX;
 
         if (mZombieType == ZombieType::ZOMBIE_FOOTBALL && mFromWave != Zombie::ZOMBIE_WAVE_WINNER)
         {
@@ -6483,7 +6498,7 @@ bool Zombie::CanTargetPlant(Plant* thePlant, ZombieAttackType theAttackType)
 
     if (mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING)
     {
-        return thePlant->mSeedType == SeedType::SEED_POTATOMINE && thePlant->mState == PlantState::STATE_NOTREADY;
+        return thePlant->IsPotatoMineUnderground();
     }
 
     if (thePlant->IsSpiky())
@@ -6709,9 +6724,9 @@ void Zombie::CatapultDeath(unsigned int theDamageFlags)
     }
 }
 
-bool Zombie::CheckSquish(ZombieAttackType theAttackType)
+//+Gaga: 找出攻击框撞到的、可以被碾压/冲锋命中的植物（跳过地刺与不可碾压的目标）
+Plant* Zombie::FindSquishTarget(ZombieAttackType theAttackType)
 {
-    bool aSquished = false;
     Rect aAttackRect = GetZombieAttackRect();
 
     Plant* aPlant = nullptr;
@@ -6722,11 +6737,23 @@ bool Zombie::CheckSquish(ZombieAttackType theAttackType)
             Rect aPlantRect = aPlant->GetPlantRect();
             if (GetRectOverlap(aAttackRect, aPlantRect) >= 20 && CanTargetPlant(aPlant, theAttackType) && !aPlant->IsSpiky())
             {
-                SquishAllInSquare(aPlant->mPlantCol, aPlant->mRow, theAttackType);
-                aSquished = true;
-                break;
+                return aPlant;
             }
         }
+    }
+
+    return nullptr;
+}
+
+bool Zombie::CheckSquish(ZombieAttackType theAttackType)
+{
+    bool aSquished = false;
+
+    Plant* aPlant = FindSquishTarget(theAttackType);
+    if (aPlant)
+    {
+        SquishAllInSquare(aPlant->mPlantCol, aPlant->mRow, theAttackType);
+        aSquished = true;
     }
 
     if (mApp->IsIZombieLevel())
@@ -6740,6 +6767,69 @@ bool Zombie::CheckSquish(ZombieAttackType theAttackType)
     }
 
     return aSquished;
+}
+
+//+Gaga: 对某一格内的目标植物造成固定伤害（冲锋撞击用）；不压扁，植物血量耗尽才倒下。
+// 地刺与不可碾压的目标照旧跳过；已武装的土豆雷保留「碰到即引爆」的触点触发。
+void Zombie::DamageAllInSquare(int theX, int theY, int theDamage)
+{
+    Plant* aPlant = nullptr;
+    while (mBoard->IteratePlants(aPlant))
+    {
+        if (aPlant->mRow != theY || aPlant->mPlantCol != theX)
+        {
+            continue;
+        }
+
+        if (!CanTargetPlant(aPlant, ZombieAttackType::ATTACKTYPE_DRIVE_OVER) || aPlant->IsSpiky())
+        {
+            continue;
+        }
+
+        if (aPlant->mSeedType == SeedType::SEED_POTATOMINE && !aPlant->mIsAsleep &&
+            !aPlant->IsPotatoMineUnderground())
+        {
+            aPlant->Squish();
+            continue;
+        }
+
+        aPlant->mPlantHealth -= theDamage;
+        aPlant->mRecentlyEatenCountdown = 50;
+        aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 50);
+
+        if (aPlant->mPlantHealth <= 0)
+        {
+            mBoard->mPlantsEaten++;
+            aPlant->Die();
+            mBoard->mChallenge->ZombieAtePlant(aPlant);
+        }
+    }
+}
+
+//+Gaga: 橄榄球僵尸冲锋撞到植物：对撞到的那一格造成固定伤害，返回是否撞到东西
+bool Zombie::CheckChargeHit(int theDamage)
+{
+    bool aHit = false;
+
+    Plant* aPlant = FindSquishTarget(ZombieAttackType::ATTACKTYPE_DRIVE_OVER);
+    if (aPlant)
+    {
+        DamageAllInSquare(aPlant->mPlantCol, aPlant->mRow, theDamage);
+        mApp->PlayFoley(FoleyType::FOLEY_SQUISH);
+        aHit = true;
+    }
+
+    if (mApp->IsIZombieLevel())
+    {
+        GridItem* aBrain = mBoard->mChallenge->IZombieGetBrainTarget(this);
+        if (aBrain)
+        {
+            mBoard->mChallenge->IZombieSquishBrain(aBrain);
+            aHit = true;
+        }
+    }
+
+    return aHit;
 }
 
 bool Zombie::IsImmobilizied()
@@ -7258,7 +7348,7 @@ void Zombie::EatPlant(Plant* thePlant)
             return;
         }
     }
-    if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && thePlant->mState != PlantState::STATE_NOTREADY)
+    if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && !thePlant->IsPotatoMineUnderground())
     {
         return;
     }

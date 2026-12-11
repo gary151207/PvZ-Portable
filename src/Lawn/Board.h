@@ -397,6 +397,7 @@ public:
 	bool							IsIceAtPosX(float thePosX, int theRow);
 	// +Gaga: 毁灭菇爆炸后留在原地的辐射区（3~5 秒，半径 1.5 格，每 0.5 秒 20 点伤害）
 	void							AddDoomRadiationZone(int theGridX, int theGridY);
+	void							DamageZombiesInTileRadius(int theRow, float theX, float theRadius, int theDamage, unsigned int theDamageRangeFlags);
 	void							UpdateDoomRadiationZones();
 	void							ClearDoomRadiationZones();
 	void							DrawDoomRadiationZone(Graphics* g, const DoomRadiationZone& theZone);

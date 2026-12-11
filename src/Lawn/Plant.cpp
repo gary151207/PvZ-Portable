@@ -62,6 +62,7 @@ static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 //+Gaga: 寒冰射手每次开火时射出冻结冰锥的概率（百分比）
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
 static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
+static const int STARFRUIT_BIG_STAR_CHANCE_PERCENT = 15;
 static const int SPLITPEA_FIRE_PEA_CHANCE_PERCENT = 20;
 static const int SPLITPEA_FIRE_PEA_HEIGHT_OFFSET = 16;
 //+Gaga: 双发射手/机枪射手的扇形散射概率与偏角、机枪射手的攻击间隔与四连发压缩参数、
@@ -100,6 +101,8 @@ static const int STACK_PLANT_OFFSET_X[MAX_STACK_PLANTS] = { 0, -20, 20 };
 static const int SCAREDYSHROOM_ATTACK_SPEEDUP_TICKS = 10;
 //+Gaga: 胆小菇攻击间隔的下限：0.5 秒（50 帧），加速到这里就不再继续缩短
 static const int SCAREDYSHROOM_MIN_LAUNCH_RATE_TICKS = 50;
+static constexpr int CATTAIL_FIRST_SHOT_COUNTER = 19;
+static constexpr int CATTAIL_SECOND_SHOT_COUNTER = CATTAIL_FIRST_SHOT_COUNTER - Plant::CATTAIL_SHOT_SPACING_TICKS;
 
 PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
     { SeedType::SEED_PEASHOOTER,        nullptr, ReanimationType::REANIM_PEASHOOTER,    0,  100,    750,    PlantSubClass::SUBCLASS_SHOOTER,    PEASHOOTER_LAUNCH_RATE_TICKS, "PEASHOOTER" },
@@ -145,7 +148,7 @@ PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
     { SeedType::SEED_GATLINGPEA,        nullptr, ReanimationType::REANIM_GATLINGPEA,    5,  250,    5000,   PlantSubClass::SUBCLASS_SHOOTER,    GATLINGPEA_LAUNCH_RATE_TICKS, "GATLING_PEA" },
     { SeedType::SEED_TWINSUNFLOWER,     nullptr, ReanimationType::REANIM_TWIN_SUNFLOWER,1,  150,    5000,   PlantSubClass::SUBCLASS_NORMAL,     2500,   "TWIN_SUNFLOWER" },
     { SeedType::SEED_GLOOMSHROOM,       nullptr, ReanimationType::REANIM_GLOOMSHROOM,   27, 150,    5000,   PlantSubClass::SUBCLASS_SHOOTER,    200,    "GLOOM_SHROOM" },
-    { SeedType::SEED_CATTAIL,           nullptr, ReanimationType::REANIM_CATTAIL,       27, 225,    5000,   PlantSubClass::SUBCLASS_SHOOTER,    150,    "CATTAIL" },
+    { SeedType::SEED_CATTAIL,           nullptr, ReanimationType::REANIM_CATTAIL,       27, 225,    5000,   PlantSubClass::SUBCLASS_SHOOTER,    Plant::CATTAIL_LAUNCH_RATE_TICKS, "CATTAIL" },
     { SeedType::SEED_WINTERMELON,       nullptr, ReanimationType::REANIM_WINTER_MELON,  27, 200,    5000,   PlantSubClass::SUBCLASS_SHOOTER,    300,    "WINTER_MELON" },
     { SeedType::SEED_GOLD_MAGNET,       nullptr, ReanimationType::REANIM_GOLD_MAGNET,   27, 50,     5000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "GOLD_MAGNET" },
     { SeedType::SEED_SPIKEROCK,         nullptr, ReanimationType::REANIM_SPIKEROCK,     27, 125,    5000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "SPIKEROCK" },
@@ -464,7 +467,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
         break;
     case SeedType::SEED_PUMPKINSHELL:
     {
-        mPlantHealth = 4000;
+        mPlantHealth = 6000;
         mWidth = 120;
 
         TOD_ASSERT(aBodyReanim);
@@ -845,6 +848,9 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
     {
         PlayBodyReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 30.0f);
         mShootingCounter = 50;
+        mTargetZombieID = mBoard->ZombieGetID(aZombie);
+        mTargetX = static_cast<int>(aZombie->ZombieTargetLeadX(0.0f));
+        mTargetY = aZombie->mRow;  // Cattail aims at the target's lane, including when it is flying.
     }
     else if (aBodyReanim && aBodyReanim->TrackExists("anim_shooting"))
     {
@@ -985,23 +991,15 @@ void Plant::StarFruitFire()
 {
     mApp->PlayFoley(FoleyType::FOLEY_THROW);
 
-    float aShootAngleX = cos(DEG_TO_RAD(30.0f)) * 3.33f;
-    float aShootAngleY = sin(DEG_TO_RAD(30.0f)) * 3.33f;
-    for (int i = 0; i < 5; i++)
+    ProjectileType aProjectileType = Sexy::Rand(100) < STARFRUIT_BIG_STAR_CHANCE_PERCENT
+        ? ProjectileType::PROJECTILE_BIG_STAR
+        : ProjectileType::PROJECTILE_STAR;
+    int aDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+    for (int i = 0; i < Projectile::STAR_DIRECTION_COUNT; i++)
     {
-        Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_STAR);
-        aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
-        aProjectile->mMotionType = ProjectileMotion::MOTION_STAR;
-
-        switch (i)
-        {
-        case 0:     aProjectile->mVelX = -3.33f;         aProjectile->mVelY = 0.0f;             break;
-        case 1:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = 3.33f;             break;
-        case 2:     aProjectile->mVelX = 0.0f;          aProjectile->mVelY = -3.33f;            break;
-        case 3:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = aShootAngleY;      break;
-        case 4:     aProjectile->mVelX = aShootAngleX;  aProjectile->mVelY = -aShootAngleY;     break;
-        default:    TOD_ASSERT(false);                                                               break;
-        }
+        Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, aProjectileType);
+        aProjectile->mDamageRangeFlags = aDamageRangeFlags;
+        aProjectile->SetStarDirection(i);
     }
 }
 
@@ -1064,6 +1062,12 @@ void Plant::FumeShroomSporeFire()
 
 void Plant::ResetLaunchCounter()
 {
+    if (mSeedType == SeedType::SEED_CATTAIL)
+    {
+        mLaunchCounter = CATTAIL_LAUNCH_RATE_TICKS;
+        return;
+    }
+
     mLaunchCounter = mLaunchRate - Sexy::Rand(PLANT_LAUNCH_JITTER_TICKS);
 
     // +Gaga: 胆小菇加速到 0.5 秒下限后，连这最多 0.15 秒的随机抖动也不允许把间隔压到下限以下
@@ -1104,8 +1108,11 @@ void Plant::UpdateShooter()
         }
         else
         {
-            // +Gaga: 豌豆射手与小喷菇有 20% 概率排入两发后续弹丸凑成三连发，首发由下面照常打出
-            if ((mSeedType == SeedType::SEED_PEASHOOTER || mSeedType == SeedType::SEED_PUFFSHROOM) &&
+            // +Gaga: 豌豆射手、小喷菇与海蘑菇有 20% 概率排入两发后续弹丸凑成三连发，首发由下面照常打出。
+            // 小喷菇和海蘑菇的孢子共用同一套三连发节奏（出膛点各自按 Fire 里的偏移），
+            // 两者的射击动画都有 29 帧，正好够 10/20 帧各补一发
+            if ((mSeedType == SeedType::SEED_PEASHOOTER || mSeedType == SeedType::SEED_PUFFSHROOM ||
+                 mSeedType == SeedType::SEED_SEASHROOM) &&
                 Sexy::Rand(100) < PEA_BURST_CHANCE_PERCENT)
             {
                 mPeaBurstShots = PEA_BURST_SHOT_COUNT;
@@ -1128,10 +1135,6 @@ void Plant::UpdateShooter()
         }
     }
 
-    if (mLaunchCounter == 50 && mSeedType == SeedType::SEED_CATTAIL)
-    {
-        FindTargetAndFire(mRow, PlantWeapon::WEAPON_PRIMARY);
-    }
     if (mLaunchCounter == 25)
     {
         if (mSeedType == SeedType::SEED_REPEATER || mSeedType == SeedType::SEED_LEFTPEATER)
@@ -1308,15 +1311,23 @@ void Plant::PlayBodyReanim(const char* theTrackName, ReanimLoopType theLoopType,
     aBodyReanim->SetFramesForLayer(theTrackName);
 }
 
+bool Plant::IsPotatoMineUnderground() const
+{
+    return mSeedType == SeedType::SEED_POTATOMINE &&
+           (mState == PlantState::STATE_NOTREADY || mState == PlantState::STATE_POTATO_REARMING);
+}
+
 void Plant::UpdatePotato()
 {
     Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
 
-    if (mState == PlantState::STATE_NOTREADY)
+    if (IsPotatoMineUnderground())
     {
         // +Gaga: 入土进行中：倒放结束后切到入土待机姿态，并补一次土尘与音效
         if (aBodyReanim->mAnimRate < 0.0f)
         {
+            // Older saves used the initial arming state for mines that were already reburrowing.
+            mState = PlantState::STATE_POTATO_REARMING;
             if (aBodyReanim->mLoopCount > 0)
             {
                 PlayBodyReanim("anim_idle", ReanimLoopType::REANIM_LOOP, 0, POTATO_MINE_IDLE_ANIM_RATE);
@@ -1331,11 +1342,11 @@ void Plant::UpdatePotato()
         {
             mApp->AddTodParticle(mX + mWidth / 2, mY + mHeight / 2, mRenderOrder, ParticleEffect::PARTICLE_POTATO_MINE_RISE);
             PlayBodyReanim("anim_rise", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 18.0f);
-            mState = PlantState::STATE_POTATO_RISING;
+            mState = mState == PlantState::STATE_POTATO_REARMING ? PlantState::STATE_POTATO_RISING_AGAIN : PlantState::STATE_POTATO_RISING;
             mApp->PlayFoley(FoleyType::FOLEY_DIRT_RISE);
         }
     }
-    else if (mState == PlantState::STATE_POTATO_RISING)
+    else if (mState == PlantState::STATE_POTATO_RISING || mState == PlantState::STATE_POTATO_RISING_AGAIN)
     {
         if (aBodyReanim->mLoopCount > 0)
         {
@@ -2642,7 +2653,7 @@ void Plant::Squish()
             DoSpecial();
             return;
         }
-        else if (mSeedType == SeedType::SEED_POTATOMINE && mState != PlantState::STATE_NOTREADY)
+        else if (mSeedType == SeedType::SEED_POTATOMINE && !IsPotatoMineUnderground())
         {
             DoSpecial();
             return;
@@ -2823,7 +2834,17 @@ void Plant::UpdateBowling()
     }
 }
 
-void Plant::UpdateAbilities()
+bool Plant::CanReceivePlanternBoost() const
+{
+    return mSubclass == PlantSubClass::SUBCLASS_SHOOTER ||
+           mSeedType == SeedType::SEED_SPIKEWEED || mSeedType == SeedType::SEED_SPIKEROCK ||
+           mSeedType == SeedType::SEED_CHOMPER || mSeedType == SeedType::SEED_TANGLEKELP ||
+           mSeedType == SeedType::SEED_MAGNETSHROOM || mSeedType == SeedType::SEED_COBCANNON ||
+           (mSeedType == SeedType::SEED_POTATOMINE &&
+            (mState == PlantState::STATE_POTATO_REARMING || mState == PlantState::STATE_POTATO_RISING_AGAIN));
+}
+
+void Plant::UpdateAbilities(bool theInPlanternAura)
 {
     if (!IsInPlay())
         return;
@@ -2853,8 +2874,13 @@ void Plant::UpdateAbilities()
 
     if (mIsAsleep || mSquished || mOnBungeeState != PlantOnBungeeState::NOT_ON_BUNGEE)
         return;
-    
-    UpdateShooting();
+
+    UpdateActiveAbilities(false, theInPlanternAura);
+}
+
+void Plant::UpdateActiveAbilities(bool theExtraAttackTick, bool theInPlanternAura)
+{
+    UpdateShooting(theInPlanternAura);
 
     if (mStateCountdown > 0)
         mStateCountdown--;
@@ -2892,7 +2918,7 @@ void Plant::UpdateAbilities()
     {
         UpdateShooter();
     }
-    if (mDoSpecialCountdown > 0)
+    if (!theExtraAttackTick && mDoSpecialCountdown > 0)
     {
         mDoSpecialCountdown--;
         if (mDoSpecialCountdown == 0)
@@ -3167,7 +3193,31 @@ void Plant::UpdateReanim()
     aBodyReanim->OverrideScale(aScaleX, aScaleY);
 }
 
-void Plant::Update()
+void Plant::UpdateAttackReanimations()
+{
+    const auto isPlayingOnce = [](Reanimation* theReanim)
+    {
+        return theReanim && theReanim->mLoopType != ReanimLoopType::REANIM_LOOP &&
+               theReanim->mLoopType != ReanimLoopType::REANIM_LOOP_FULL_LAST_FRAME;
+    };
+
+    Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+    if (isPlayingOnce(aBodyReanim))
+    {
+        // Updating the body also advances its attached heads.
+        aBodyReanim->Update();
+        return;
+    }
+
+    for (ReanimationID aHeadID : {mHeadReanimID, mHeadReanimID2, mHeadReanimID3})
+    {
+        Reanimation* aHeadReanim = mApp->ReanimationTryToGet(aHeadID);
+        if (isPlayingOnce(aHeadReanim))
+            aHeadReanim->Update();
+    }
+}
+
+void Plant::Update(bool theInPlanternAura)
 {
     bool doUpdate = false;
     if (IsOnBoard() && mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO && mApp->IsWallnutBowlingLevel())
@@ -3181,11 +3231,19 @@ void Plant::Update()
 
     if (doUpdate)
     {
-        UpdateAbilities();
+        UpdateAbilities(theInPlanternAura);
         Animate();
 
         if (mPlantHealth < 0)
             Die();
+
+        // Keep every countdown and animation event in its original order, including when two attack ticks share a frame.
+        if (theInPlanternAura && mSeedType != SeedType::SEED_CATTAIL && CanReceivePlanternBoost() && IsInPlay() && (mBoard->mMainCounter & 1) &&
+            !NotOnGround() && !mIsAsleep && mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE)
+        {
+            UpdateAttackReanimations();
+            UpdateActiveAbilities(true);
+        }
 
         UpdateReanim();
     }
@@ -3516,7 +3574,7 @@ void Plant::AnimatePumpkin()
     }
 }
 
-void Plant::UpdateShooting()
+void Plant::UpdateShooting(bool theInPlanternAura)
 {
     if (NotOnGround())
         return;
@@ -3557,7 +3615,7 @@ void Plant::UpdateShooting()
             mPeaBurstShots--;
 
             // 后两发上下交错，让连发的每一发都分得清；豌豆碰撞按行判定，不受影响。
-            // 小喷菇的孢子不做纵向偏移：同高度出膛靠间隔就已经横向拉开，而孢子一旦低于地面投影
+            // 小喷菇与海蘑菇的孢子不做纵向偏移：同高度出膛靠间隔就已经横向拉开，而孢子一旦低于地面投影
             //（CheckForHighGround 里 mShadowY - mPosY < 0）就会在出膛瞬间自爆
             Projectile* aProjectile = Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
             if (aProjectile && aProjectile->mProjectileType == ProjectileType::PROJECTILE_PEA && mPeaBurstShots < PEA_BURST_SHOT_COUNT)
@@ -3605,13 +3663,10 @@ void Plant::UpdateShooting()
     }
     else if (mSeedType == SeedType::SEED_CATTAIL)
     {
-        if (mShootingCounter == 19)
+        if (mTargetY >= 0 && (mShootingCounter == CATTAIL_FIRST_SHOT_COUNTER || mShootingCounter == CATTAIL_SECOND_SHOT_COUNTER))
         {
-            Zombie* aZombie = FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY);
-            if (aZombie)
-            {
-                Fire(aZombie, mRow, PlantWeapon::WEAPON_PRIMARY);
-            }
+            Zombie* aZombie = mBoard->ZombieTryToGet(mTargetZombieID);
+            Fire(aZombie, mRow, PlantWeapon::WEAPON_PRIMARY, theInPlanternAura);
         }
     }
     else if (mShootingCounter == 1)
@@ -4663,11 +4718,13 @@ void Plant::BlowAwayFliers()
     {
         if (!aZombie->IsDeadOrDying())
         {
-            // Verified as a pure function, safe to remove
-            // Rect aZombieRect = aZombie->GetZombieRect();
             if (aZombie->IsFlying())
             {
                 aZombie->mBlowingAway = true;
+            }
+            else if (aZombie->IsOnBoard())
+            {
+                aZombie->ApplyChill(false);
             }
         }
     }
@@ -4805,7 +4862,7 @@ void Plant::DoSpecial()
             aBodyReanim->SetFramesForLayer("anim_rise");    // 必须在设置负速率之后调用
 
             mStateCountdown = POTATO_MINE_REBURROW_DELAY_TICKS;
-            mState = PlantState::STATE_NOTREADY;            // 沿用未激活状态的全部语义
+            mState = PlantState::STATE_POTATO_REARMING;
         }
         else
         {
@@ -4902,7 +4959,7 @@ void Plant::CobCannonFire(int theTargetX, int theTargetY)
     aTrackInstance->mTrackColor = Color::White;
 }
 
-Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon)
+Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon, bool theInPlanternAura)
 {
     if (mSeedType == SeedType::SEED_FUMESHROOM)
     {
@@ -5187,9 +5244,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
     }
     else if (mSeedType == SeedType::SEED_CATTAIL)
     {
-        aProjectile->mVelX = 2.0f;
-        aProjectile->mMotionType = ProjectileMotion::MOTION_HOMING;
-        aProjectile->mTargetZombieID = mBoard->ZombieGetID(theTargetZombie);
+        aProjectile->LaunchCattailLob(theTargetZombie, mTargetX, mTargetY, theInPlanternAura);
     }
     else if (mSeedType == SeedType::SEED_COBCANNON)
     {

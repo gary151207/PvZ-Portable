@@ -69,17 +69,21 @@ public:
     int32_t                 mDamageRangeFlags;
     int32_t                 mHitTorchwoodGridX;
     bool                    mBlueFire;  // +Gaga: 火炬树桩点燃时随机变异出的蓝火豌豆
+    bool                    mCattailDamageBoosted;  // Fits in the alignment padding before mAttachmentID.
     AttachmentID            mAttachmentID;
     float                   mCobTargetX;
     int32_t                 mCobTargetRow;
-    ZombieID                mTargetZombieID;
+    ZombieID                mTargetZombieID; // For star fragments, the zombie to skip.
     int32_t                 mLastPortalX;
 
 public:
+    static constexpr int    STAR_DIRECTION_COUNT = 5;
+
     Projectile();
     ~Projectile();
 
     void                    ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType);
+    void                    SetStarDirection(int theDirection);
     void                    Update();
     void                    Draw(Graphics* g);
     void                    DrawShadow(Graphics* g);
@@ -89,6 +93,8 @@ public:
     void                    CheckForCollision();
     Zombie*                 FindCollisionTarget();
     void                    UpdateLobMotion();
+    void                    LaunchCattailLob(Zombie* theTargetZombie, int theFallbackX, int theFallbackRow, bool theDamageBoosted);
+    void                    UpdateCattailLobMotion();
     void                    CheckForHighGround();
     bool                    CantHitHighGround();
     bool                    IsCactusSpike() const;
@@ -108,6 +114,9 @@ public:
     bool                    IsZombieHitBySplash(Zombie* theZombie);
     bool                    PeaAboutToHitTorchwood();
 
+private:
+    bool                    IsStar() const;
+    void                    SpawnStarFragments(ZombieID theHitZombieID);
 };
 
 #endif

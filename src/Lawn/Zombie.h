@@ -227,7 +227,10 @@ public:
     void                            PickBungeeZombieTarget(int theColumn);
     int                             CountBungeesTargetingSunFlowers();
     Plant*                          FindPlantTarget(ZombieAttackType theAttackType);
+    Plant*                          FindSquishTarget(ZombieAttackType theAttackType);
     bool                            CheckSquish(ZombieAttackType theAttackType);
+    bool                            CheckChargeHit(int theDamage);
+    void                            DamageAllInSquare(int theX, int theY, int theDamage);
     void                            RiseFromGrave(int theCol, int theRow);
     void                            UpdateZombieRiseFromGrave();
     void                            UpdateDamageStates(unsigned int theDamageFlags);

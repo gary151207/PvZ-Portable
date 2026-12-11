@@ -347,6 +347,16 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 	PlantDefinition& aPlantDef = GetPlantDefinition(mSelectedSeed);
 	std::string aName = Plant::GetNameString(mSelectedSeed, SEED_NONE);
 	std::string aDescriptionName = StrFormat("[%s_DESCRIPTION]", aPlantDef.mPlantName);
+	if (mSelectedSeed == SeedType::SEED_CATTAIL)
+	{
+		aDescriptionName = TodStringTranslate(aDescriptionName);
+		aDescriptionName = TodReplaceString(aDescriptionName, "{INTERVAL}", StrFormat("%g", Plant::CATTAIL_LAUNCH_RATE_TICKS / 100.0));
+		aDescriptionName = TodReplaceString(aDescriptionName, "{SPACING}", StrFormat("%g", Plant::CATTAIL_SHOT_SPACING_TICKS / 100.0));
+		aDescriptionName = TodReplaceString(aDescriptionName, "{RADIUS}", StrFormat("%g", Plant::CATTAIL_BLAST_RADIUS));
+		aDescriptionName = TodReplaceString(aDescriptionName, "{DAMAGE}", StrFormat("%d", Plant::CATTAIL_BLAST_DAMAGE));
+		aDescriptionName = TodReplaceString(aDescriptionName, "{BOOSTED_DAMAGE}", StrFormat("%d", Plant::CATTAIL_BOOSTED_BLAST_DAMAGE));
+		aDescriptionName = TodReplaceString(aDescriptionName, "{BONUS}", StrFormat("%d", Plant::PLANTERN_ATTACK_SPEED_BONUS));
+	}
 	TodDrawString(g, aName, 617, 288, Sexy::FONT_DWARVENTODCRAFT18YELLOW, Color::White, DS_ALIGN_CENTER);
 	TodDrawStringWrapped(g, aDescriptionName, Rect(485, 309, 258, 230), Sexy::FONT_BRIANNETOD12, Color(40, 50, 90), DS_ALIGN_LEFT);
 

@@ -802,7 +802,8 @@ enum ProjectileMotion : int32_t
     MOTION_STAR = 7,  // 斜向运动
     MOTION_FLOAT_OVER = 8,  // 缓慢漂浮向右（无碰撞）
     MOTION_HOMING = 9,  // 追踪
-    MOTION_FAN = 10     // +Gaga: 斜向散射（双发射手的扇形豌豆），行号跟随高度但不偏离出膛行
+    MOTION_FAN = 10,    // +Gaga: 斜向散射（双发射手的扇形豌豆），行号跟随高度但不偏离出膛行
+    MOTION_CATTAIL_LOB = 11
 };
 enum ProjectileType : int32_t
 {
@@ -823,7 +824,8 @@ enum ProjectileType : int32_t
     PROJECTILE_ICE_SPIKE = 14,  // 冻结冰锥
     PROJECTILE_CACTUS_SPIKE = 15,
     PROJECTILE_CACTUS_SPIKE_WHITE = 16,
-    NUM_PROJECTILES = 17
+    PROJECTILE_BIG_STAR = 17,
+    NUM_PROJECTILES = 18
 };
 enum ReanimationType : uint32_t {
     REANIM_NONE = static_cast<uint32_t>(-1),

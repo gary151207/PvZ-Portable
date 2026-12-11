@@ -20,6 +20,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -29,6 +30,7 @@
 #include "../Resources.h"
 #include "../GameConstants.h"
 #include "../Sexy.TodLib/TodFoley.h"
+#include "../Sexy.TodLib/TodParticle.h"
 #include "../Sexy.TodLib/TodDebug.h"
 #include "../Sexy.TodLib/Reanimator.h"
 #include "../Sexy.TodLib/Attachment.h"
@@ -41,6 +43,10 @@ static const int BLUE_FIRE_CHANCE_PERCENT = 10;
 //+Gaga: 蓝火豌豆的直击与溅射伤害（溅射不衰减）
 static const int BLUE_FIRE_DAMAGE = 80;
 static constexpr int CACTUS_SPIKE_PENETRATIONS = 5;
+static constexpr int BIG_STAR_SCALE = 2;
+static constexpr int CATTAIL_SKY_HEIGHT = 700;
+static constexpr int CATTAIL_SKY_SPEED = 8;
+static constexpr int CATTAIL_SKY_PHASE_TICKS = CATTAIL_SKY_HEIGHT / CATTAIL_SKY_SPEED + 1;
 
 //+Gaga: 把火焰动画染成蓝火：先压掉原本的黄色，再盖一层半透明蓝色
 static void TintReanimBlue(Reanimation* theReanim)
@@ -67,7 +73,8 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_ZOMBIE_PEA,    0,  20  },
 	{ ProjectileType::PROJECTILE_ICE_SPIKE,     0,  20  },
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE,  0,  20  },
-	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 }
+	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 },
+	{ ProjectileType::PROJECTILE_BIG_STAR,      0,  40  }
 };
 
 Projectile::Projectile()
@@ -93,6 +100,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mShadowY = mBoard->GridToPixelY(aGridX, theRow) + 67.0f;
 	mHitTorchwoodGridX = -1;
 	mBlueFire = false;
+	mCattailDamageBoosted = false;
 	mMotionType = ProjectileMotion::MOTION_STRAIGHT;
 	mFrame = 0;
 	mNumFrames = 1;
@@ -159,6 +167,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		mRotationSpeed = RandRangeFloat(0.05f, 0.1f);
 		break;
 	case ProjectileType::PROJECTILE_STAR:
+	case ProjectileType::PROJECTILE_BIG_STAR:
 		mShadowY += 15.0f;
 		mRotationSpeed = RandRangeFloat(0.05f, 0.1f);
 		if (Rand(2) == 0)
@@ -173,6 +182,42 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mAnimCounter = 0;
 	mX = static_cast<int>(mPosX);
 	mY = static_cast<int>(mPosY);
+}
+
+void Projectile::SetStarDirection(int theDirection)
+{
+	TOD_ASSERT(theDirection >= 0 && theDirection < STAR_DIRECTION_COUNT);
+	constexpr float aSpeed = 3.33f;
+	static const float aDiagonalX = std::cos(DEG_TO_RAD(30.0f)) * aSpeed;
+	static const float aDiagonalY = std::sin(DEG_TO_RAD(30.0f)) * aSpeed;
+	static const SexyVector2 aVelocities[STAR_DIRECTION_COUNT] = {
+		{ -aSpeed, 0.0f },
+		{ 0.0f, aSpeed },
+		{ 0.0f, -aSpeed },
+		{ aDiagonalX, aDiagonalY },
+		{ aDiagonalX, -aDiagonalY }
+	};
+
+	mMotionType = ProjectileMotion::MOTION_STAR;
+	mVelX = aVelocities[theDirection].x;
+	mVelY = aVelocities[theDirection].y;
+}
+
+void Projectile::SpawnStarFragments(ZombieID theHitZombieID)
+{
+	int aX = static_cast<int>(mPosX);
+	int aY = static_cast<int>(mPosY);
+	for (int i = 0; i < STAR_DIRECTION_COUNT; i++)
+	{
+		Projectile* aFragment = mBoard->AddProjectile(aX, aY, mRenderOrder, mRow, ProjectileType::PROJECTILE_STAR);
+		aFragment->mPosX = mPosX;
+		aFragment->mPosY = mPosY;
+		aFragment->mShadowY = mShadowY;
+		aFragment->mOnHighGround = mOnHighGround;
+		aFragment->mDamageRangeFlags = mDamageRangeFlags;
+		aFragment->mTargetZombieID = theHitZombieID;
+		aFragment->SetStarDirection(i);
+	}
 }
 
 Plant* Projectile::FindCollisionTargetPlant()
@@ -249,6 +294,9 @@ Zombie* Projectile::FindCollisionTarget()
 	Rect aProjectileRect = GetProjectileRect();
 	Zombie* aBestZombie = nullptr;
 	int aMinX = 0;
+	const Zombie* aIgnoredZombie = mProjectileType == ProjectileType::PROJECTILE_STAR && mTargetZombieID != ZombieID::ZOMBIEID_NULL
+		? mBoard->ZombieTryToGet(mTargetZombieID)
+		: nullptr;
 	const std::vector<ZombieID>* aSpikeHits = nullptr;
 	if (IsCactusSpike())
 	{
@@ -260,6 +308,9 @@ Zombie* Projectile::FindCollisionTarget()
 	Zombie* aZombie = nullptr;
 	while (mBoard->IterateZombies(aZombie))
 	{
+		if (aZombie == aIgnoredZombie)
+			continue;
+
 		if ((aZombie->mZombieType == ZombieType::ZOMBIE_BOSS || aZombie->mRow == mRow) && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 		{
 			if (aZombie->mZombiePhase == ZombiePhase::PHASE_SNORKEL_WALKING_IN_POOL && mPosZ >= 45.0f)
@@ -267,7 +318,7 @@ Zombie* Projectile::FindCollisionTarget()
 				continue;
 			}
 
-			if (mProjectileType == ProjectileType::PROJECTILE_STAR && mProjectileAge < 25 && mVelX >= 0.0f && aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
+			if (IsStar() && mProjectileAge < 25 && mVelX >= 0.0f && aZombie->mZombieType == ZombieType::ZOMBIE_DIGGER)
 			{
 				continue;
 			}
@@ -320,14 +371,14 @@ void Projectile::CheckForCollision()
 	}
 
 	// +Gaga: 斜线飞行的豌豆（双发射手的扇形散射）飞出草坪上下边界后直接消失，与杨桃的斜射一致
-	if ((mProjectileType == ProjectileType::PROJECTILE_STAR || mMotionType == ProjectileMotion::MOTION_FAN) &&
+	if ((IsStar() || mMotionType == ProjectileMotion::MOTION_FAN) &&
 		(mPosY > 600.0f || mPosY < 0.0f))
 	{
 		Die();
 		return;
 	}
 
-	if ((mProjectileType == ProjectileType::PROJECTILE_PEA || mProjectileType == ProjectileType::PROJECTILE_STAR) && mShadowY - mPosY > 90.0f)
+	if ((mProjectileType == ProjectileType::PROJECTILE_PEA || IsStar()) && mShadowY - mPosY > 90.0f)
 	{
 		return;
 	}
@@ -372,6 +423,11 @@ bool Projectile::IsCactusSpike() const
 		mProjectileType == ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE;
 }
 
+bool Projectile::IsStar() const
+{
+	return mProjectileType == ProjectileType::PROJECTILE_STAR || mProjectileType == ProjectileType::PROJECTILE_BIG_STAR;
+}
+
 bool Projectile::CantHitHighGround()
 {
 	if (mMotionType == ProjectileMotion::MOTION_BACKWARDS || mMotionType == ProjectileMotion::MOTION_HOMING)
@@ -381,7 +437,7 @@ bool Projectile::CantHitHighGround()
 		mProjectileType == ProjectileType::PROJECTILE_PEA ||
 		mProjectileType == ProjectileType::PROJECTILE_SNOWPEA ||
 		mProjectileType == ProjectileType::PROJECTILE_ICE_SPIKE ||
-		mProjectileType == ProjectileType::PROJECTILE_STAR ||
+		IsStar() ||
 		mProjectileType == ProjectileType::PROJECTILE_PUFF ||
 		mProjectileType == ProjectileType::PROJECTILE_FIREBALL
 		) && !mOnHighGround;
@@ -412,7 +468,7 @@ void Projectile::CheckForHighGround()
 		return;
 	}
 
-	if (mProjectileType == ProjectileType::PROJECTILE_STAR && aShadowDelta < 23.0f)
+	if (IsStar() && aShadowDelta < 23.0f)
 	{
 		DoImpact(nullptr);
 		return;
@@ -546,6 +602,62 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 				aZombie->TakeDamage(aSplashDamage, aDamageFlags);
 			}
 		}
+	}
+}
+
+void Projectile::LaunchCattailLob(Zombie* theTargetZombie, int theFallbackX, int theFallbackRow, bool theDamageBoosted)
+{
+	mMotionType = ProjectileMotion::MOTION_CATTAIL_LOB;
+	mVelZ = -CATTAIL_SKY_SPEED;
+	mRotation = PI / 2.0f;
+	mWidth = IMAGE_PROJECTILECACTUS->GetCelWidth();
+	mHeight = IMAGE_PROJECTILECACTUS->GetCelHeight();
+	mCattailDamageBoosted = theDamageBoosted;
+	mCobTargetX = theFallbackX;
+	mCobTargetRow = theFallbackRow;
+	if (theTargetZombie && theTargetZombie->EffectedByDamage(mDamageRangeFlags))
+	{
+		mTargetZombieID = mBoard->ZombieGetID(theTargetZombie);
+		mCobTargetX = theTargetZombie->ZombieTargetLeadX(2 * CATTAIL_SKY_PHASE_TICKS);
+		mCobTargetRow = theTargetZombie->mRow;
+	}
+}
+
+void Projectile::UpdateCattailLobMotion()
+{
+	if (mVelZ < 0.0f && mPosZ <= -CATTAIL_SKY_HEIGHT)
+	{
+		Zombie* aTarget = mBoard->ZombieTryToGet(mTargetZombieID);
+		if (aTarget && aTarget->EffectedByDamage(mDamageRangeFlags))
+		{
+			mCobTargetX = aTarget->ZombieTargetLeadX(CATTAIL_SKY_PHASE_TICKS);
+			mCobTargetRow = aTarget->mRow;
+		}
+
+		mVelZ = CATTAIL_SKY_SPEED;
+		mRotation = -PI / 2.0f;
+		mRow = mCobTargetRow;
+		mCobTargetX = ClampFloat(mCobTargetX, LAWN_XMIN, LAWN_XMIN + MAX_GRID_SIZE_X * 80 - 1);
+		int aCol = mBoard->PixelToGridXKeepOnBoard(mCobTargetX, 0);
+		mShadowY = mBoard->GridToPixelY(aCol, mRow) + 40.0f;
+		mOnHighGround = mBoard->mGridSquareType[aCol][mRow] == GridSquareType::GRIDSQUARE_HIGH_GROUND;
+		mPosX = mCobTargetX - mWidth * 0.5f;
+		mPosY = mShadowY - (mWidth + mHeight) * 0.5f;
+		mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0);
+	}
+
+	mPosZ += mVelZ;
+	if (mVelZ > 0.0f && mPosZ >= 0.0f)
+	{
+		int aDamage = mCattailDamageBoosted ? Plant::CATTAIL_BOOSTED_BLAST_DAMAGE : Plant::CATTAIL_BLAST_DAMAGE;
+		mBoard->DamageZombiesInTileRadius(mRow, mCobTargetX, Plant::CATTAIL_BLAST_RADIUS, aDamage, mDamageRangeFlags);
+		TodParticleSystem* aBlast = mApp->AddTodParticle(mCobTargetX, mShadowY, static_cast<int>(RenderLayer::RENDER_LAYER_TOP), ParticleEffect::PARTICLE_POWIE);
+		if (aBlast)
+		{
+			aBlast->OverrideColor("PowieWord", Color(255, 255, 255, 0));
+		}
+		mApp->PlayFoley(FoleyType::FOLEY_CHERRYBOMB);
+		Die();
 	}
 }
 
@@ -807,15 +919,19 @@ void Projectile::UpdateMotion()
 	{
 		UpdateLobMotion();
 	}
+	else if (mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB)
+	{
+		UpdateCattailLobMotion();
+	}
 	else
 	{
 		UpdateNormalMotion();
 	}
 
 	float aSlopeHeightChange = mBoard->GetPosYBasedOnRow(mPosX, aOldRow) - aOldY;
-	if (mProjectileType == ProjectileType::PROJECTILE_COBBIG)
+	if (mProjectileType == ProjectileType::PROJECTILE_COBBIG || mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB)
 	{
-		aSlopeHeightChange = 0.0f;  // Fix The Roof Offset Bug of Corn Cob
+		aSlopeHeightChange = 0.0f;  // These shots set their landing height when they start descending.
 	}
 	if (mMotionType == ProjectileMotion::MOTION_FLOAT_OVER)
 	{
@@ -967,6 +1083,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		break;
 	}
 	case ProjectileType::PROJECTILE_STAR:
+	case ProjectileType::PROJECTILE_BIG_STAR:
 		aEffect = ParticleEffect::PARTICLE_STAR_SPLAT;
 		break;
 	case ProjectileType::PROJECTILE_PUFF:
@@ -1020,6 +1137,10 @@ void Projectile::DoImpact(Zombie* theZombie)
 		}
 	}
 
+	if (theZombie && mProjectileType == ProjectileType::PROJECTILE_BIG_STAR)
+	{
+		SpawnStarFragments(mBoard->ZombieGetID(theZombie));
+	}
 	Die();
 }
 
@@ -1093,6 +1214,10 @@ void Projectile::Draw(Graphics* g)
 		break;
 	case ProjectileType::PROJECTILE_STAR:
 		aImage = IMAGE_PROJECTILE_STAR;
+		break;
+	case ProjectileType::PROJECTILE_BIG_STAR:
+		aImage = IMAGE_PROJECTILE_STAR;
+		aScale = BIG_STAR_SCALE;
 		break;
 	case ProjectileType::PROJECTILE_PUFF:
 		aImage = IMAGE_PUFFSHROOM_PUFF1;
@@ -1206,6 +1331,7 @@ void Projectile::DrawShadow(Graphics* g)
 		break;
 
 	case ProjectileType::PROJECTILE_STAR:
+	case ProjectileType::PROJECTILE_BIG_STAR:
 		aOffsetX += 7.0f;
 		break;
 
@@ -1235,7 +1361,7 @@ void Projectile::DrawShadow(Graphics* g)
 		break;
 	}
 
-	if (mMotionType == ProjectileMotion::MOTION_LOBBED)
+	if (mMotionType == ProjectileMotion::MOTION_LOBBED || mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB)
 	{
 		float aHeight = ClampFloat(-mPosZ, 0.0f, 200.0f);
 		aScale *= 200.0f / (aHeight + 200.0f);
@@ -1271,6 +1397,12 @@ Rect Projectile::GetProjectileRect()
 	else if (mProjectileType == ProjectileType::PROJECTILE_COBBIG)
 	{
 		return Rect(mX + mWidth / 2 - 115, mY + mHeight / 2 - 115, 230, 230);
+	}
+	else if (mProjectileType == ProjectileType::PROJECTILE_BIG_STAR)
+	{
+		int aWidth = mWidth * BIG_STAR_SCALE;
+		int aHeight = mHeight * BIG_STAR_SCALE;
+		return Rect(mX + (mWidth - aWidth) / 2, mY + (mHeight - aHeight) / 2, aWidth, aHeight);
 	}
 	else if (mProjectileType == ProjectileType::PROJECTILE_MELON || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
 	{

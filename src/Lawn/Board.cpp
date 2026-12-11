@@ -3552,6 +3552,46 @@ Plant* Board::PlantHitTest(int theMouseX, int theMouseY)
 	return aRecord;
 }
 
+struct PlanternCoverage
+{
+	bool mTiles[MAX_GRID_SIZE_Y][MAX_GRID_SIZE_X] = {};
+
+	bool Covers(Plant& thePlant) const
+	{
+		const int aRow = thePlant.mRow;
+		const int aCol = thePlant.mPlantCol;
+		if (aRow < 0 || aRow >= MAX_GRID_SIZE_Y || aCol < 0 || aCol >= MAX_GRID_SIZE_X)
+			return false;
+
+		const bool aCobRightTileInRange = thePlant.mSeedType == SeedType::SEED_COBCANNON &&
+			aCol + 1 < MAX_GRID_SIZE_X && mTiles[aRow][aCol + 1];
+		return (mTiles[aRow][aCol] || aCobRightTileInRange) && thePlant.IsInPlay() &&
+			!thePlant.NotOnGround() && thePlant.mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE;
+	}
+};
+
+static PlanternCoverage CollectPlanternCoverage(Board& theBoard)
+{
+	PlanternCoverage aCoverage;
+	if (theBoard.mApp->mGameScene != GameScenes::SCENE_PLAYING || theBoard.mApp->IsWallnutBowlingLevel())
+		return aCoverage;
+
+	Plant* aPlant = nullptr;
+	while (theBoard.IteratePlants(aPlant))
+	{
+		if (aPlant->mSeedType != SeedType::SEED_PLANTERN || !aPlant->IsInPlay() || aPlant->NotOnGround() ||
+			aPlant->mOnBungeeState != PlantOnBungeeState::NOT_ON_BUNGEE)
+			continue;
+
+		for (int aRow = std::max(0, aPlant->mRow - 1); aRow <= std::min(MAX_GRID_SIZE_Y - 1, aPlant->mRow + 1); aRow++)
+		{
+			for (int aCol = std::max(0, aPlant->mPlantCol - 1); aCol <= std::min(MAX_GRID_SIZE_X - 1, aPlant->mPlantCol + 1); aCol++)
+				aCoverage.mTiles[aRow][aCol] = true;
+		}
+	}
+	return aCoverage;
+}
+
 //+Gaga: 按住右键悬停时显示植物/僵尸血量。命中并设置好面板返回 true，调用方应直接 return
 bool Board::UpdateHealthToolTip(int theMouseX, int theMouseY)
 {
@@ -3594,11 +3634,20 @@ bool Board::UpdateHealthToolTip(int theMouseX, int theMouseY)
 	Plant* aPlant = PlantHitTest(theMouseX, theMouseY);
 	if (aPlant)
 	{
+		std::string aLines = FormatHealthLine("HP_TOOLTIP_PLANT", "血量：{CUR}/{MAX}",
+			aPlant->mPlantHealth, aPlant->mPlantMaxHealth);
+		if (aPlant->CanReceivePlanternBoost() && CollectPlanternCoverage(*this).Covers(*aPlant))
+		{
+			const auto aBonusText = aPlant->mSeedType == SeedType::SEED_CATTAIL
+				? HealthText("HP_TOOLTIP_ATTACK_DAMAGE", "攻击力加成：+{BONUS}%")
+				: HealthText("HP_TOOLTIP_ATTACK_SPEED", "攻速加成：+{BONUS}%");
+			aLines += "\n" + TodReplaceString(aBonusText, "{BONUS}", StrFormat("%d", Plant::PLANTERN_ATTACK_SPEED_BONUS));
+		}
+
 		mToolTip->SetTitle(Plant::GetNameString(aPlant->mSeedType, aPlant->mImitaterType));
 		mToolTip->SetWarningText("");
 		mToolTip->mNoWrap = true;
-		mToolTip->SetLabel(FormatHealthLine("HP_TOOLTIP_PLANT", "血量：{CUR}/{MAX}",
-			aPlant->mPlantHealth, aPlant->mPlantMaxHealth));
+		mToolTip->SetLabel(aLines);
 		mToolTip->mNoWrap = false;
 
 		Rect aRect = aPlant->GetPlantRect();
@@ -3676,7 +3725,6 @@ void Board::HighlightPlantsForMouse(int theMouseX, int theMouseY)
 void Board::UpdateMousePosition()
 {
 	UpdateCursor();
-	UpdateToolTip();
 	Plant* aPlant = nullptr;
 	while (IteratePlants(aPlant))
 	{
@@ -4976,7 +5024,10 @@ void Board::PickUpTool(GameObjectType theObjectType)
 void Board::MouseDown(int x, int y, int theClickCount)
 {
 	if (mVersus == nullptr) // +Gaga: 对战光标由 Versus 自己维护，不能让 MouseHitTest 清掉手持卡
+	{
 		UpdateMousePosition();
+		UpdateToolTip();
+	}
 	Widget::MouseDown(x, y, theClickCount);
 	if (mVersus != nullptr && mVersus->MouseDown(x, y, theClickCount)) // +Gaga
 		return;
@@ -5624,10 +5675,12 @@ void Board::SpawnZombieWave()
 
 void Board::UpdateGameObjects()
 {
+	const PlanternCoverage aCoverage = CollectPlanternCoverage(*this);
+
 	Plant* aPlant = nullptr;
 	while (IteratePlants(aPlant))
 	{
-		aPlant->Update();
+		aPlant->Update(aCoverage.Covers(*aPlant));
 	}
 
 	Zombie* aZombie = nullptr;
@@ -6099,9 +6152,19 @@ void Board::UpdateIce()
 	}
 }
 
-// +Gaga: 辐射区的判定范围是一个以爆炸格为中心的椭圆：纵向按“相差几行”折算成像素距离，
-// 所以正好覆盖爆炸格所在行与上下各一行；横向用僵尸碰撞框离圆心最近的水平距离。
-// 两轴归一化后落在单位圆内即视为处于辐射区。
+// Each lane uses its ground position, so a flying zombie's altitude does not move it out of the blast.
+static bool TileRadiusIntersectsZombie(float theX, float theRadiusX, float theNormalizedRowDistance, const Rect& theZombieRect)
+{
+	if (theNormalizedRowDistance > 1.0f || theNormalizedRowDistance < -1.0f)
+	{
+		return false;
+	}
+
+	float aDeltaX = theX - ClampFloat(theX, theZombieRect.mX, theZombieRect.mX + theZombieRect.mWidth);
+	float aNormX = aDeltaX / theRadiusX;
+	return aNormX * aNormX + theNormalizedRowDistance * theNormalizedRowDistance <= 1.0f;
+}
+
 static bool DoomRadiationIntersectsZombie(const DoomRadiationZone& theZone, const Rect& theZombieRect, int theZombieRow, bool theZombieIsBoss)
 {
 	if (theZone.mRadiusX <= 0 || theZone.mRadiusY <= 0)
@@ -6109,26 +6172,27 @@ static bool DoomRadiationIntersectsZombie(const DoomRadiationZone& theZone, cons
 		return false;
 	}
 
-	// 僵王博士横跨整行，按与爆炸格同行处理
 	int aRowDist = theZombieIsBoss ? 0 : theZombieRow - theZone.mRow;
 	float aNormY = static_cast<float>(aRowDist * theZone.mRowHeight) / theZone.mRadiusY;
-	if (aNormY > 1.0f || aNormY < -1.0f)
-	{
-		return false;
-	}
+	return TileRadiusIntersectsZombie(theZone.mX, theZone.mRadiusX, aNormY, theZombieRect);
+}
 
-	float aDeltaX = 0.0f;
-	if (theZombieRect.mX > theZone.mX)
+void Board::DamageZombiesInTileRadius(int theRow, float theX, float theRadius, int theDamage, unsigned int theDamageRangeFlags)
+{
+	Zombie* aZombie = nullptr;
+	while (IterateZombies(aZombie))
 	{
-		aDeltaX = static_cast<float>(theZombieRect.mX - theZone.mX);
-	}
-	else if (theZombieRect.mX + theZombieRect.mWidth < theZone.mX)
-	{
-		aDeltaX = static_cast<float>(theZone.mX - (theZombieRect.mX + theZombieRect.mWidth));
-	}
+		if (!aZombie->EffectedByDamage(theDamageRangeFlags))
+		{
+			continue;
+		}
 
-	float aNormX = aDeltaX / theZone.mRadiusX;
-	return aNormX * aNormX + aNormY * aNormY <= 1.0f;
+		int aRowDistance = aZombie->mZombieType == ZombieType::ZOMBIE_BOSS ? 0 : aZombie->mRow - theRow;
+		if (TileRadiusIntersectsZombie(theX, theRadius * 80.0f, aRowDistance / theRadius, aZombie->GetZombieRect()))
+		{
+			aZombie->TakeDamage(theDamage, 0U);
+		}
+	}
 }
 
 void Board::ClearDoomRadiationZones()
@@ -6530,6 +6594,8 @@ void Board::Update()
 
 	if (mPaused)
 	{
+		if (mVersus == nullptr)
+			UpdateToolTip();
 		mChallenge->Update();
 		mCursorPreview->mVisible = false;
 		mCursorObject->mVisible = false;
@@ -6585,7 +6651,10 @@ void Board::Update()
 	UpdateLayers();
 
 	if (mTimeStopCounter > 0)
+	{
+		mToolTip->mVisible = false;
 		return;
+	}
 
 	mEffectCounter++;
 	if (StageHasPool() && !mIceTrapCounter && mApp->mGameScene != GameScenes::SCENE_ZOMBIES_WON && !mCutScene->IsSurvivalRepick())
@@ -6627,9 +6696,7 @@ void Board::Update()
 	else
 	{
 		mChallenge->Update();
-	}
-	if (mVersus == nullptr)
-	{
+		UpdateToolTip();
 		UpdateLevelEndSequence();
 	}
 	mPrevMouseX = mApp->mWidgetManager->mLastMouseX;
@@ -10216,10 +10283,6 @@ unsigned int Board::SeedNotRecommendedForLevel(SeedType theSeedType)
 	if (theSeedType == SeedType::SEED_GRAVEBUSTER && !StageHasGraveStones())
 	{
 		SetBit(aNotRec, NotRecommend::NOT_RECOMMENDED_NEEDS_GRAVES, true);
-	}
-	if (theSeedType == SeedType::SEED_PLANTERN && !StageHasFog())
-	{
-		SetBit(aNotRec, NotRecommend::NOT_RECOMMENDED_NEEDS_FOG, true);
 	}
 	if (theSeedType == SeedType::SEED_FLOWERPOT && !StageHasRoof())
 	{

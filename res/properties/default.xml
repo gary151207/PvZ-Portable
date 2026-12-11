@@ -83,6 +83,8 @@
 
 <!-- +Gaga: 按住右键悬停显血面板 -->
 <String id="HP_TOOLTIP_PLANT">血量：{CUR}/{MAX}</String>
+<String id="HP_TOOLTIP_ATTACK_SPEED">攻速加成：+{BONUS}%</String>
+<String id="HP_TOOLTIP_ATTACK_DAMAGE">攻击力加成：+{BONUS}%</String>
 <String id="HP_TOOLTIP_BODY">本体：{CUR}/{MAX}</String>
 <String id="HP_TOOLTIP_ARMOR1">一类防具：{CUR}/{MAX}</String>
 <String id="HP_TOOLTIP_ARMOR2">二类防具：{CUR}/{MAX}</String>

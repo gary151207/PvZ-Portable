@@ -116,7 +116,9 @@ enum PlantState : int32_t
     STATE_ZEN_GARDEN_HAPPY,
     STATE_MARIGOLD_ENDING,
     STATE_FLOWERPOT_INVULNERABLE,
-    STATE_LILYPAD_INVULNERABLE
+    STATE_LILYPAD_INVULNERABLE,
+    STATE_POTATO_REARMING,
+    STATE_POTATO_RISING_AGAIN
 };
 
 enum PLANT_LAYER : int32_t
@@ -207,8 +209,8 @@ public:
     int32_t                 mStartRow;
     ParticleSystemID        mParticleID;
     int32_t                 mShootingCounter;
-    int32_t                 mPeaBurstShots;                                     //+Gaga: 豌豆射手/小喷菇三连发还剩余几发待发射
-    int32_t                 mPeaBurstDelay;                                     //+Gaga: 豌豆射手/小喷菇三连发中距下一发的间隔帧数
+    int32_t                 mPeaBurstShots;                                     //+Gaga: 豌豆射手/小喷菇/海蘑菇三连发还剩余几发待发射
+    int32_t                 mPeaBurstDelay;                                     //+Gaga: 豌豆射手/小喷菇/海蘑菇三连发中距下一发的间隔帧数
     int32_t                 mFumeSporeShots;                                    //+Gaga: 大喷菇额外孢子还剩余几发待发射
     int32_t                 mFumeSporeDelay;                                    //+Gaga: 大喷菇额外孢子中距下一发的间隔帧数
     int32_t                 mTanglekelpDraggedCount;                            //+Gaga: 缠绕水草已经拖下水的僵尸数，拖满 3 只后才消失
@@ -238,16 +240,24 @@ public:
     bool                    mIsOnBoard;
     bool                    mHighlighted;
 
+    static constexpr int    PLANTERN_ATTACK_SPEED_BONUS = 50;
+    static constexpr int    CATTAIL_LAUNCH_RATE_TICKS = 300;
+    static constexpr int    CATTAIL_SHOT_SPACING_TICKS = 10;
+    static constexpr int    CATTAIL_BLAST_DAMAGE = 300;
+    static constexpr int    CATTAIL_BOOSTED_BLAST_DAMAGE = CATTAIL_BLAST_DAMAGE * (100 + PLANTERN_ATTACK_SPEED_BONUS) / 100;
+    static constexpr float  CATTAIL_BLAST_RADIUS = 1.5f;
+
 public:
     Plant();
 
     void                    PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, SeedType theImitaterType, int theStackSlot = 0);
-    void                    Update();
+    void                    Update(bool theInPlanternAura = false);
     void                    Animate();
     void                    Draw(Graphics* g);
     void                    MouseDown(int x, int y, int theClickCount);
     void                    DoSpecial();
-    Projectile*             Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
+    Projectile*             Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY,
+                                 bool theInPlanternAura = false);
     Zombie*                 FindTargetZombie(int theRow, PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
     void                    Die();
     void                    UpdateProductionPlant();
@@ -270,7 +280,10 @@ public:
     static /*inline*/ bool  IsAquatic(SeedType theSeedType);
     static /*inline*/ bool  IsFlying(SeedType theSeedtype);
     static /*inline*/ bool  IsUpgrade(SeedType theSeedtype);
-    void                    UpdateAbilities();
+    void                    UpdateAbilities(bool theInPlanternAura = false);
+    void                    UpdateActiveAbilities(bool theExtraAttackTick, bool theInPlanternAura = false);
+    void                    UpdateAttackReanimations();
+    bool                    CanReceivePlanternBoost() const;
     void                    Squish();
     void                    DoRowAreaDamage(int theDamage, unsigned int theDamageFlags);
     int                     GetDamageRangeFlags(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
@@ -303,10 +316,11 @@ public:
     void                    UpdateDoomShroom();
     void                    UpdateIceShroom();
     void                    UpdatePotato();
+    bool                    IsPotatoMineUnderground() const;
     int                     CalcRenderOrder();
     void                    AnimateNuts();
     void                    SetSleeping(bool theIsAsleep);
-    void                    UpdateShooting();
+    void                    UpdateShooting(bool theInPlanternAura = false);
     void                    FumeShroomSporeFire();
     void                    DrawShadow(Graphics* g, float theOffsetX, float theOffsetY);
     void                    UpdateScaredyShroom();

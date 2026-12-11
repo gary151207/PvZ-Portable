@@ -83,6 +83,8 @@
 	<String id="WIND_PEASHOOTER_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}伤害：{STAT}每颗风神豌豆 40 点&cr;{KEYWORD}特效：{STAT}命中时把僵尸往回吹约 20 像素（冰车、投石车与空中的僵尸吹不动）&cr;{KEYWORD}发射速度：{STAT}与豌豆射手完全一致&cr;{SHORTLINE}&cr;{FLAVOR}风神豌豆射手在脑袋后面种了一株三叶草，从此每一颗豌豆都带着风。僵尸们最怕的其实不是疼——而是那阵风把"已经快到嘴边的脑子"又吹远了一点点。</String>
 	<!-- +Gaga: 按住右键悬停显血面板（植物/僵尸名沿用各自的 [内部名]） -->
 	<String id="HP_TOOLTIP_PLANT">血量：{CUR}/{MAX}</String>
+	<String id="HP_TOOLTIP_ATTACK_SPEED">攻速加成：+{BONUS}%</String>
+	<String id="HP_TOOLTIP_ATTACK_DAMAGE">攻击力加成：+{BONUS}%</String>
 	<String id="HP_TOOLTIP_BODY">本体：{CUR}/{MAX}</String>
 	<String id="HP_TOOLTIP_ARMOR1">一类防具：{CUR}/{MAX}</String>
 	<String id="HP_TOOLTIP_ARMOR2">二类防具：{CUR}/{MAX}</String>

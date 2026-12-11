@@ -565,6 +565,7 @@ static constexpr const size_t EXTRA_FOLLOWER_COUNT = MAX_ZOMBIE_FOLLOWERS - SAVE
 // 效果就是「本轮没有排队的后续弹丸」，下一轮重新判定
 static constexpr const uint32_t PORTABLE_FIELD_ZOMBIE_PEA_BURST = 102U;
 static constexpr const uint32_t PORTABLE_FIELD_CACTUS_SPIKE_HITS = 103U;
+static constexpr const uint32_t PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST = 104U;
 
 template <typename T>
 static void ResetItemForRead(T& theItem)
@@ -1885,6 +1886,13 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 		{
 			WriteGameObjectField(aOut, 1U, theProjectile);
 			AppendFieldWithSync(aOut, PORTABLE_FIELD_TAIL, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); });
+			if (theProjectile.mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB && theProjectile.mCattailDamageBoosted)
+			{
+				AppendFieldWithSync(aOut, PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST, [&](PortableSaveContext& c)
+				{
+					c.SyncBool(theProjectile.mCattailDamageBoosted);
+				});
+			}
 			auto aHits = theBoard->mCactusSpikeHits.find(&theProjectile);
 			if (aHits != theBoard->mCactusSpikeHits.end())
 			{
@@ -1902,6 +1910,9 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 			case 2U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mMotionType); break; // legacy
 			case 3U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mFrame); break; // legacy
 			case PORTABLE_FIELD_TAIL: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); }); break;
+			case PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST:
+				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncBool(theProjectile.mCattailDamageBoosted); });
+				break;
 			case PORTABLE_FIELD_CACTUS_SPIKE_HITS:
 			{
 				size_t aCount = aSize / sizeof(uint32_t);
@@ -2476,6 +2487,13 @@ static void FixBoardAfterLoad(Board* theBoard)
 		{
 			aPlant->mApp = theBoard->mApp;
 			aPlant->mBoard = theBoard;
+			if (aPlant->mSeedType == SeedType::SEED_CATTAIL && aPlant->mLaunchRate != Plant::CATTAIL_LAUNCH_RATE_TICKS)
+			{
+				aPlant->mLaunchRate = Plant::CATTAIL_LAUNCH_RATE_TICKS;
+				aPlant->mTargetZombieID = ZombieID::ZOMBIEID_NULL;
+				aPlant->mTargetX = -1;
+				aPlant->mTargetY = -1;
+			}
 		}
 	}
 	{

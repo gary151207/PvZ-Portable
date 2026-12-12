@@ -2557,10 +2557,10 @@ bool Board::HasValidCobCannonSpot()
 	return false;
 }
 
-Projectile* Board::AddProjectile(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType)
+Projectile* Board::AddProjectile(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType, ProjectileMotion theMotionType)
 {
 	Projectile* aProjectile = mProjectiles.DataArrayAlloc();
-	aProjectile->ProjectileInitialize(theX, theY, theRenderOrder, theRow, theProjectileType);
+	aProjectile->ProjectileInitialize(theX, theY, theRenderOrder, theRow, theProjectileType, theMotionType);
 	return aProjectile;
 }
 
@@ -7113,6 +7113,9 @@ void Board::DrawGameObjects(Graphics* g)
 		while (IterateProjectiles(aProjectile))
 		{
 			AddGameObjectRenderItemProjectile(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_PROJECTILE, aProjectile);
+			// 孢子没有阴影，密集齐射时不要为它们重复占用渲染列表。
+			if (aProjectile->mProjectileType == ProjectileType::PROJECTILE_PUFF)
+				continue;
 
 			RenderItem& aRenderItem = aRenderList[aRenderItemCount];
 			aRenderItem.mRenderObjectType = RenderObjectType::RENDER_ITEM_PROJECTILE_SHADOW;
@@ -10586,7 +10589,7 @@ bool Board::PlantingRequirementsMet(SeedType theSeedType)
 }
 
 // GOTY @Patoke: 0x420670
-int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius, int theRowRange, bool theBurn, int theDamageRangeFlags)
+int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius, int theRowRange, bool theBurn, int theDamageRangeFlags, bool theRemoveLadders)
 {
 	Zombie* aZombie = nullptr;
 	int aKilledZombies = 0; // @Patoke: implemented this
@@ -10616,6 +10619,9 @@ int Board::KillAllZombiesInRadius(int theRow, int theX, int theY, int theRadius,
 			}
 		}
 	}
+
+	if (!theRemoveLadders)
+		return aKilledZombies;
 
 	int aGridX = PixelToGridXKeepOnBoard(theX, theY);
 	int aGridY = PixelToGridYKeepOnBoard(theX, theY);

@@ -34,6 +34,7 @@
 #include "../Sexy.TodLib/TodDebug.h"
 #include "../Sexy.TodLib/Reanimator.h"
 #include "../Sexy.TodLib/Attachment.h"
+#include "../Sexy.TodLib/EffectSystem.h"
 #include "Widget/AchievementsScreen.h"
 
 //+Gaga: 冻结冰锥命中后把僵尸冻成冰块的概率（百分比）
@@ -74,7 +75,8 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_ICE_SPIKE,     0,  20  },
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE,  0,  20  },
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 },
-	{ ProjectileType::PROJECTILE_BIG_STAR,      0,  40  }
+	{ ProjectileType::PROJECTILE_BIG_STAR,      0,  40  },
+	{ ProjectileType::PROJECTILE_MAGNET_ITEM,   0,   0  }
 };
 
 Projectile::Projectile()
@@ -86,7 +88,7 @@ Projectile::~Projectile()
 	AttachmentDie(mAttachmentID);
 }
 
-void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType)
+void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType, ProjectileMotion theMotionType)
 {
 	int aGridX = mBoard->PixelToGridXKeepOnBoard(theX, theY);
 	mProjectileType = theProjectileType;
@@ -101,7 +103,9 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mHitTorchwoodGridX = -1;
 	mBlueFire = false;
 	mCattailDamageBoosted = false;
-	mMotionType = ProjectileMotion::MOTION_STRAIGHT;
+	mMagnetItemType = MAGNET_ITEM_NONE;
+	mMagnetDamage = 0;
+	mMotionType = theMotionType;
 	mFrame = 0;
 	mNumFrames = 1;
 	mRow = theRow;
@@ -119,7 +123,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mRenderOrder = theRenderOrder;
 	mRotation = 0.0f;
 	mRotationSpeed = 0.0f;
-	mWidth = 40;
+	mWidth = DEFAULT_WIDTH;
 	mHeight = 40;
 	mProjectileAge = 0;
 	mClickBackoffCounter = 0;
@@ -127,6 +131,11 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 
 	switch (mProjectileType)
 	{
+	case PROJECTILE_MAGNET_ITEM:
+		mRotationSpeed = 0.12f;
+		mDamageRangeFlags = (1U << DAMAGES_GROUND) | (1U << DAMAGES_FLYING);
+		FindMagnetTarget();
+		break;
 	case ProjectileType::PROJECTILE_CABBAGE:
 	case ProjectileType::PROJECTILE_BUTTER:
 		mRotation = -7 * PI / 25;  // DEG_TO_RAD(-50.4f);
@@ -158,8 +167,13 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		break;
 	case ProjectileType::PROJECTILE_PUFF:
 	{
-		TodParticleSystem* aParticle = mApp->AddTodParticle(mPosX + 13.0f, mPosY + 13.0f, 400000, ParticleEffect::PARTICLE_PUFFSHROOM_TRAIL);
-		AttachParticle(mAttachmentID, aParticle, 13.0f, 13.0f);
+		// 每条拖尾常驻约 4 个粒子，淡出时可能翻倍。高负载时仅省去八向孢子的拖尾。
+		auto* aHolder = mApp->mEffectSystem->mParticleHolder;
+		if (mMotionType == ProjectileMotion::MOTION_FAN &&
+			(aHolder->IsOverLoaded() || aHolder->mParticleSystems.mSize >= MAX_PARTICLES_SIZE / 8))
+			break;
+		TodParticleSystem* aParticle = mApp->AddTodParticle(mPosX + PUFF_CENTER, mPosY + PUFF_CENTER, 400000, ParticleEffect::PARTICLE_PUFFSHROOM_TRAIL);
+		AttachParticle(mAttachmentID, aParticle, PUFF_CENTER, PUFF_CENTER);
 		break;
 	}
 	case ProjectileType::PROJECTILE_BASKETBALL:
@@ -341,6 +355,35 @@ Zombie* Projectile::FindCollisionTarget()
 	return aBestZombie;
 }
 
+static SexyVector2 MagnetTargetOffset(const Projectile& theShot, Zombie& theZombie)
+{
+	Rect aRect = theZombie.GetZombieRect();
+	return SexyVector2(aRect.mX + aRect.mWidth * 0.5f - (theShot.mPosX + theShot.mWidth * 0.5f),
+		aRect.mY + aRect.mHeight * 0.5f - (theShot.mPosY + theShot.mHeight * 0.5f));
+}
+
+Zombie* Projectile::FindMagnetTarget()
+{
+	Zombie* aClosest = nullptr;
+	float aBestDistance = 0.0f;
+	Zombie* aZombie = nullptr;
+	while (mBoard->IterateZombies(aZombie))
+	{
+		if (!aZombie->EffectedByDamage(mDamageRangeFlags))
+			continue;
+		float aDistance = MagnetTargetOffset(*this, *aZombie).MagnitudeSquared();
+		if (!aClosest || aDistance < aBestDistance)
+		{
+			aClosest = aZombie;
+			aBestDistance = aDistance;
+		}
+	}
+
+	mTargetZombieID = aClosest ? mBoard->ZombieGetID(aClosest) : ZOMBIEID_NULL;
+	mMotionType = aClosest ? MOTION_HOMING : MOTION_STRAIGHT;
+	return aClosest;
+}
+
 void Projectile::CheckForCollision()
 {
 	if (mMotionType == ProjectileMotion::MOTION_PUFF && mProjectileAge >= 75)
@@ -362,7 +405,13 @@ void Projectile::CheckForCollision()
 		{
 			Rect aProjectileRect = GetProjectileRect();
 			Rect aZombieRect = aZombie->GetZombieRect();
-			if (GetRectOverlap(aProjectileRect, aZombieRect) >= 0 && mPosY > aZombieRect.mY&& mPosY < aZombieRect.mY + aZombieRect.mHeight)
+			float aHitY = mPosY;
+			if (mProjectileType == PROJECTILE_MAGNET_ITEM)
+			{
+				aProjectileRect.mX = static_cast<int>(mPosX);
+				aHitY += mHeight * 0.5f;
+			}
+			if (GetRectOverlap(aProjectileRect, aZombieRect) >= 0 && aHitY > aZombieRect.mY && aHitY < aZombieRect.mY + aZombieRect.mHeight)
 			{
 				DoImpact(aZombie);
 			}
@@ -372,7 +421,7 @@ void Projectile::CheckForCollision()
 
 	// +Gaga: 斜线飞行的豌豆（双发射手的扇形散射）飞出草坪上下边界后直接消失，与杨桃的斜射一致
 	if ((IsStar() || mMotionType == ProjectileMotion::MOTION_FAN) &&
-		(mPosY > 600.0f || mPosY < 0.0f))
+		(mPosY > BOARD_HEIGHT || mPosY < 0.0f))
 	{
 		Die();
 		return;
@@ -462,7 +511,8 @@ void Projectile::CheckForHighGround()
 		}
 	}
 
-	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && aShadowDelta < 0.0f)
+	// 忧郁菇的八向孢子沿直线跨行，不因屋顶坡度造成的影子高度差而提前消失。
+	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && mMotionType != ProjectileMotion::MOTION_FAN && aShadowDelta < 0.0f)
 	{
 		DoImpact(nullptr);
 		return;
@@ -803,7 +853,16 @@ void Projectile::UpdateNormalMotion()
 	else if (mMotionType == ProjectileMotion::MOTION_HOMING)
 	{
 		Zombie* aZombie = mBoard->ZombieTryToGet(mTargetZombieID);
-		if (aZombie && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
+		if (mProjectileType == PROJECTILE_MAGNET_ITEM)
+		{
+			if (!aZombie || !aZombie->EffectedByDamage(mDamageRangeFlags))
+				aZombie = FindMagnetTarget();
+			SexyVector2 aMotion = aZombie ? MagnetTargetOffset(*this, *aZombie) : SexyVector2(PEA_FLIGHT_SPEED, 0.0f);
+			aMotion *= PEA_FLIGHT_SPEED / std::max(PEA_FLIGHT_SPEED, aMotion.Magnitude());
+			mVelX = aMotion.x;
+			mVelY = aMotion.y;
+		}
+		else if (aZombie && aZombie->EffectedByDamage(static_cast<unsigned int>(mDamageRangeFlags)))
 		{
 			Rect aZombieRect = aZombie->GetZombieRect();
 			SexyVector2 aTargetCenter(aZombie->ZombieTargetLeadX(0.0f), aZombieRect.mY + aZombieRect.mHeight / 2);
@@ -835,6 +894,17 @@ void Projectile::UpdateNormalMotion()
 		{
 			mRow = mBoard->PixelToGridYKeepOnBoard(mPosX, mPosY);
 		}
+	}
+	else if (mMotionType == ProjectileMotion::MOTION_FAN && mProjectileType == ProjectileType::PROJECTILE_PUFF)
+	{
+		// 上喷口出生时就可能在上一行。按当前中心直接换行，水平孢子保持原行。
+		mPosX += mVelX;
+		mPosY += mVelY;
+		mShadowY += mVelY;
+		if (mVelY != 0.0f)
+			mRow = mBoard->PixelToGridYKeepOnBoard(mPosX + PUFF_CENTER, mPosY + PUFF_CENTER);
+		mX = static_cast<int>(mPosX);
+		mY = static_cast<int>(mPosY);
 	}
 	else if (mMotionType == ProjectileMotion::MOTION_FAN)
 	{
@@ -949,6 +1019,11 @@ void Projectile::UpdateMotion()
 
 void Projectile::PlayImpactSound(Zombie* theZombie)
 {
+	if (mProjectileType == PROJECTILE_MAGNET_ITEM)
+	{
+		mApp->PlayFoley(mMagnetItemType == MAGNET_ITEM_JACK_IN_THE_BOX ? FOLEY_EXPLOSION : FOLEY_SHIELD_HIT);
+		return;
+	}
 	bool aPlayHelmSound = true;
 	bool aPlaySplatSound = true;
 	if (mProjectileType == ProjectileType::PROJECTILE_KERNEL)
@@ -996,6 +1071,18 @@ void Projectile::PlayImpactSound(Zombie* theZombie)
 void Projectile::DoImpact(Zombie* theZombie)
 {
 	PlayImpactSound(theZombie);
+
+	if (theZombie && mProjectileType == PROJECTILE_MAGNET_ITEM && mMagnetItemType == MAGNET_ITEM_JACK_IN_THE_BOX)
+	{
+		int aX = mPosX + mWidth / 2;
+		int aY = mPosY + mHeight / 2;
+		// ApplyBurn handles the box's 1800 ash damage. Do not also deal direct damage.
+		mBoard->KillAllZombiesInRadius(theZombie->mRow, aX, aY, JackInTheBoxZombieRadius, 1, true, 127, false);
+		mApp->AddTodParticle(aX, aY, Board::MakeRenderOrder(RENDER_LAYER_TOP, 0, 0), PARTICLE_JACKEXPLODE);
+		mBoard->ShakeBoard(4, -6);
+		Die();
+		return;
+	}
 
 	if (theZombie && IsCactusSpike())
 	{
@@ -1087,6 +1174,8 @@ void Projectile::DoImpact(Zombie* theZombie)
 		aEffect = ParticleEffect::PARTICLE_STAR_SPLAT;
 		break;
 	case ProjectileType::PROJECTILE_PUFF:
+		if (mMotionType == ProjectileMotion::MOTION_FAN && mApp->mEffectSystem->mParticleHolder->IsOverLoaded())
+			break;
 		aSplatPosX -= 20.0f;
 		aEffect = ParticleEffect::PARTICLE_PUFF_SPLAT;
 		break;
@@ -1183,6 +1272,22 @@ void Projectile::Update()
 void Projectile::Draw(Graphics* g)
 {
 	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
+
+	if (mProjectileType == PROJECTILE_MAGNET_ITEM)
+	{
+		int aCol;
+		Image* aMetal = MagnetItem::GetImage(static_cast<MagnetItemType>(mMagnetItemType), aCol);
+		if (!aMetal)
+			return;
+		int aWidth = aMetal->GetCelWidth();
+		int aHeight = aMetal->GetCelHeight();
+		float aScale = std::min(0.8f, 54.0f / std::max(aWidth, aHeight));
+		SexyTransform2D aTransform;
+		TodScaleRotateTransformMatrix(aTransform, mPosX + mWidth / 2 + mBoard->mX, mPosY + mHeight / 2 + mBoard->mY,
+			mRotation, aScale, aScale);
+		TodBltMatrix(g, aMetal, aTransform, g->mClipRect, Color::White, g->mDrawMode, Rect(aCol * aWidth, 0, aWidth, aHeight));
+		return;
+	}
 
 	Image* aImage = nullptr;
 	float aScale = 1.0f;
@@ -1498,6 +1603,9 @@ ProjectileDefinition& Projectile::GetProjectileDef()
 
 int Projectile::GetDamage()
 {
+	if (mProjectileType == PROJECTILE_MAGNET_ITEM)
+		return mMagnetDamage;
+
 	// +Gaga: 蓝火豌豆使用独立的 80 点伤害，其余弹丸仍按弹丸表取值
 	if (mBlueFire)
 	{

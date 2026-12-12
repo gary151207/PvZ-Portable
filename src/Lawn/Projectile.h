@@ -66,6 +66,8 @@ public:
     float                   mRotation;
     float                   mRotationSpeed;
     bool                    mOnHighGround;
+    uint8_t                 mMagnetItemType; // MagnetItemType and damage fit the legacy alignment gap.
+    uint16_t                mMagnetDamage;
     int32_t                 mDamageRangeFlags;
     int32_t                 mHitTorchwoodGridX;
     bool                    mBlueFire;  // +Gaga: 火炬树桩点燃时随机变异出的蓝火豌豆
@@ -78,11 +80,13 @@ public:
 
 public:
     static constexpr int    STAR_DIRECTION_COUNT = 5;
+    static constexpr int    PUFF_CENTER = 13;
+    static constexpr int    DEFAULT_WIDTH = 40;
 
     Projectile();
     ~Projectile();
 
-    void                    ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType);
+    void                    ProjectileInitialize(int theX, int theY, int theRenderOrder, int theRow, ProjectileType theProjectileType, ProjectileMotion theMotionType);
     void                    SetStarDirection(int theDirection);
     void                    Update();
     void                    Draw(Graphics* g);
@@ -115,6 +119,7 @@ public:
     bool                    PeaAboutToHitTorchwood();
 
 private:
+    Zombie*                 FindMagnetTarget();
     bool                    IsStar() const;
     void                    SpawnStarFragments(ZombieID theHitZombieID);
 };

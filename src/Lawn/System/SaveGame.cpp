@@ -566,6 +566,8 @@ static constexpr const size_t EXTRA_FOLLOWER_COUNT = MAX_ZOMBIE_FOLLOWERS - SAVE
 static constexpr const uint32_t PORTABLE_FIELD_ZOMBIE_PEA_BURST = 102U;
 static constexpr const uint32_t PORTABLE_FIELD_CACTUS_SPIKE_HITS = 103U;
 static constexpr const uint32_t PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST = 104U;
+static constexpr const uint32_t PORTABLE_FIELD_MAGNET_HEALTH = 105U;
+static constexpr const uint32_t PORTABLE_FIELD_MAGNET_SHOT = 106U;
 
 template <typename T>
 static void ResetItemForRead(T& theItem)
@@ -1856,6 +1858,20 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 		});
 }
 
+static void SyncMagnetValue(PortableSaveContext& theContext, uint16_t& theValue)
+{
+	uint32_t aValue = theValue;
+	theContext.SyncUInt32(aValue);
+	if (theContext.mReading)
+		theValue = static_cast<uint16_t>(aValue);
+}
+
+static void SyncMagnetShot(PortableSaveContext& theContext, Projectile& theProjectile)
+{
+	theContext.SyncBytes(&theProjectile.mMagnetItemType, 1);
+	SyncMagnetValue(theContext, theProjectile.mMagnetDamage);
+}
+
 static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 {
 	SyncDataArrayPortableTLV(theContext, theBoard->mPlants,
@@ -1863,6 +1879,8 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 		{
 			WriteGameObjectField(aOut, 1U, thePlant);
 			AppendFieldWithSync(aOut, PORTABLE_FIELD_TAIL, [&](PortableSaveContext& c){ SyncPlantTailPortable(c, thePlant); });
+			if (thePlant.mSeedType == SEED_MAGNETSHROOM && thePlant.mMagnetItemMaxHealth)
+				AppendFieldWithSync(aOut, PORTABLE_FIELD_MAGNET_HEALTH, [&](PortableSaveContext& c){ SyncMagnetValue(c, thePlant.mMagnetItemMaxHealth); });
 		},
 		[&](uint32_t aFieldId, const unsigned char* aData, size_t aSize, Plant& thePlant)
 		{
@@ -1874,6 +1892,7 @@ static void SyncPlantsPortable(PortableSaveContext& theContext, Board* theBoard)
 			case 4U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncEnum(thePlant.mImitaterType); }); break; // legacy
 			case 5U: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncInt32(thePlant.mPottedPlantIndex); }); break; // legacy
 			case PORTABLE_FIELD_TAIL: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncPlantTailPortable(c, thePlant); }); break;
+			case PORTABLE_FIELD_MAGNET_HEALTH: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncMagnetValue(c, thePlant.mMagnetItemMaxHealth); }); break;
 			default: break;
 			}
 		});
@@ -1886,6 +1905,8 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 		{
 			WriteGameObjectField(aOut, 1U, theProjectile);
 			AppendFieldWithSync(aOut, PORTABLE_FIELD_TAIL, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); });
+			if (theProjectile.mProjectileType == PROJECTILE_MAGNET_ITEM)
+				AppendFieldWithSync(aOut, PORTABLE_FIELD_MAGNET_SHOT, [&](PortableSaveContext& c){ SyncMagnetShot(c, theProjectile); });
 			if (theProjectile.mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB && theProjectile.mCattailDamageBoosted)
 			{
 				AppendFieldWithSync(aOut, PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST, [&](PortableSaveContext& c)
@@ -1910,6 +1931,7 @@ static void SyncProjectilesPortable(PortableSaveContext& theContext, Board* theB
 			case 2U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mMotionType); break; // legacy
 			case 3U: ReadPodTailField(aData, aSize, theProjectile, &Projectile::mFrame); break; // legacy
 			case PORTABLE_FIELD_TAIL: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncProjectileTailPortable(c, theProjectile); }); break;
+			case PORTABLE_FIELD_MAGNET_SHOT: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncMagnetShot(c, theProjectile); }); break;
 			case PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST:
 				ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncBool(theProjectile.mCattailDamageBoosted); });
 				break;

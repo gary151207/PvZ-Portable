@@ -176,6 +176,9 @@ public:
     float                   mDestOffsetX;
     float                   mDestOffsetY;
     MagnetItemType          mItemType;
+
+    static Image*           GetImage(MagnetItemType theType, int& theCelCol);
+    int                     GetShotDamage(int theMaxHealth) const;
 };
 
 class Coin;
@@ -239,6 +242,7 @@ public:
     bool                    mIsAsleep;
     bool                    mIsOnBoard;
     bool                    mHighlighted;
+    uint16_t                mMagnetItemMaxHealth; // Use the tail padding to preserve legacy save layout.
 
     static constexpr int    PLANTERN_ATTACK_SPEED_BONUS = 50;
     static constexpr int    CATTAIL_LAUNCH_RATE_TICKS = 300;
@@ -322,6 +326,7 @@ public:
     void                    SetSleeping(bool theIsAsleep);
     void                    UpdateShooting(bool theInPlanternAura = false);
     void                    FumeShroomSporeFire();
+    void                    GloomShroomSporeFire();
     void                    DrawShadow(Graphics* g, float theOffsetX, float theOffsetY);
     void                    UpdateScaredyShroom();
     int                     DistanceToClosestZombie();

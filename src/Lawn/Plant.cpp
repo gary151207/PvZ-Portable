@@ -82,6 +82,29 @@ static const int FUMESHROOM_SPORE_INTERVAL_TICKS = 10;
 //+Gaga: 额外孢子的出膛点（相对植物左上角的偏移，取大喷菇嘴部，与喷烟的烟雾位置一致）
 static const int FUMESHROOM_SPORE_OFFSET_X = 85;
 static const int FUMESHROOM_SPORE_OFFSET_Y = 31;
+static constexpr int GLOOM_SHOOTING_TICKS = 200;
+static constexpr int GLOOM_FIRST_PULSE = 126;
+
+// 喷口相对 GloomCloud.xml 的发射中心，斜向速度保持与直射相同的模长。
+struct GloomSpore
+{
+    int mOffsetX, mOffsetY;
+    float mVelX, mVelY;
+
+    int OriginX(const Plant& p) const { return p.mX + 40 + mOffsetX - Projectile::PUFF_CENTER; }
+    int OriginY(const Plant& p) const { return p.mY + 40 + mOffsetY - Projectile::PUFF_CENTER; }
+};
+static constexpr float GLOOM_DIAGONAL = PEA_FLIGHT_SPEED * 0.70710678f;
+static constexpr GloomSpore GLOOM_SPORES[] = {
+    { 40,  -5,  PEA_FLIGHT_SPEED, 0},
+    {-40,  -5, -PEA_FLIGHT_SPEED, 0},
+    {  0, -48, 0, -PEA_FLIGHT_SPEED},
+    {  0,  28, 0,  PEA_FLIGHT_SPEED},
+    { 34, -34,  GLOOM_DIAGONAL, -GLOOM_DIAGONAL},
+    {-34, -34, -GLOOM_DIAGONAL, -GLOOM_DIAGONAL},
+    { 28,  17,  GLOOM_DIAGONAL,  GLOOM_DIAGONAL},
+    {-28,  17, -GLOOM_DIAGONAL,  GLOOM_DIAGONAL},
+};
 //+Gaga: 大嘴花每次咬击发动「深渊巨口」的概率（百分比）
 static const int CHOMPER_ABYSS_MAW_CHANCE_PERCENT = 25;
 //+Gaga: 大嘴花咬不动巨人/僵王时的一次咬击伤害（原版硬编码 40）
@@ -217,6 +240,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mWidth = 80;
     mHeight = 80;
     memset(mMagnetItems, 0, sizeof(mMagnetItems));
+    mMagnetItemMaxHealth = 0;
     const PlantDefinition& aPlantDef = GetPlantDefinition(theSeedType);
     mIsAsleep = false;
     mWakeUpCounter = 0;
@@ -842,7 +866,7 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
     else if (mSeedType == SeedType::SEED_GLOOMSHROOM)
     {
         PlayBodyReanim("anim_shooting", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 14.0f);
-        mShootingCounter = 200;
+        mShootingCounter = GLOOM_SHOOTING_TICKS;
     }
     else if (mSeedType == SeedType::SEED_CATTAIL)
     {
@@ -1058,6 +1082,24 @@ void Plant::FumeShroomSporeFire()
 
     Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_PUFF);
     aProjectile->mDamageRangeFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+}
+
+void Plant::GloomShroomSporeFire()
+{
+    // 留出一轮齐射的空位给其他植物，容量不足时仍正常结算喷烟伤害。
+    const auto& aShots = mBoard->mProjectiles;
+    if (aShots.mSize + 2 * std::size(GLOOM_SPORES) > aShots.mMaxSize)
+        return;
+
+    const int aFlags = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+    for (const auto& aSpore : GLOOM_SPORES)
+    {
+        Projectile* aShot = mBoard->AddProjectile(aSpore.OriginX(*this), aSpore.OriginY(*this),
+            mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_PUFF, ProjectileMotion::MOTION_FAN);
+        aShot->mDamageRangeFlags = aFlags;
+        aShot->mVelX = aSpore.mVelX;
+        aShot->mVelY = aSpore.mVelY;
+    }
 }
 
 void Plant::ResetLaunchCounter()
@@ -2164,6 +2206,23 @@ MagnetItem* Plant::GetFreeMagnetItem()
     return &mMagnetItems[0];
 }
 
+int MagnetItem::GetShotDamage(int theMaxHealth) const
+{
+    // Old saves only have the item's appearance. Use full durability even for damaged sprites.
+    if (mItemType >= MAGNET_ITEM_PAIL_1 && mItemType <= MAGNET_ITEM_DOOR_3)
+    {
+        const bool aFootball = mItemType >= MAGNET_ITEM_FOOTBALL_HELMET_1 && mItemType <= MAGNET_ITEM_FOOTBALL_HELMET_3;
+        return (theMaxHealth > 0 ? theMaxHealth : (aFootball ? 1400 : 1100)) / 2;
+    }
+    if (mItemType >= MAGNET_ITEM_LADDER_1 && mItemType <= MAGNET_ITEM_LADDER_PLACED)
+        return (theMaxHealth > 0 ? theMaxHealth : 500) / 2;
+    if ((mItemType >= MAGNET_ITEM_POGO_1 && mItemType <= MAGNET_ITEM_POGO_3) || mItemType == MAGNET_ITEM_PICK_AXE)
+        return 100;
+    if (mItemType == MAGNET_ITEM_JACK_IN_THE_BOX)
+        return 1800;
+    return 0;
+}
+
 void Plant::MagnetShroomAttactItem(Zombie* theZombie)
 {
     mState = PlantState::STATE_MAGNETSHROOM_SUCKING;
@@ -2172,8 +2231,10 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
     mApp->PlayFoley(FoleyType::FOLEY_MAGNETSHROOM);
 
     MagnetItem* aMagnetItem = GetFreeMagnetItem();
+    mMagnetItemMaxHealth = 0;
     if (theZombie->mHelmType == HelmType::HELMTYPE_PAIL)
     {
+        mMagnetItemMaxHealth = theZombie->mHelmMaxHealth;
         int aDamageIndex = theZombie->GetHelmDamageIndex();
 
         theZombie->mHelmHealth = 0;
@@ -2190,6 +2251,7 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
     }
     else if (theZombie->mHelmType == HelmType::HELMTYPE_FOOTBALL)
     {
+        mMagnetItemMaxHealth = theZombie->mHelmMaxHealth;
         int aDamageIndex = theZombie->GetHelmDamageIndex();
 
         theZombie->mHelmHealth = 0;
@@ -2206,6 +2268,7 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
     }
     else if (theZombie->mShieldType == ShieldType::SHIELDTYPE_DOOR)
     {
+        mMagnetItemMaxHealth = theZombie->mShieldMaxHealth;
         int aDamageIndex = theZombie->GetShieldDamageIndex();
 
         theZombie->DetachShield();
@@ -2225,6 +2288,7 @@ void Plant::MagnetShroomAttactItem(Zombie* theZombie)
     }
     else if (theZombie->mShieldType == ShieldType::SHIELDTYPE_LADDER)
     {
+        mMagnetItemMaxHealth = theZombie->mShieldMaxHealth;
         int aDamageIndex = theZombie->GetShieldDamageIndex();
 
         theZombie->DetachShield();
@@ -2335,6 +2399,12 @@ void Plant::UpdateMagnetShroom()
     {
         if (mStateCountdown == 0)
         {
+            // Retry next tick if the projectile pool is temporarily full.
+            MagnetItem& anItem = mMagnetItems[0];
+            int aDamage = anItem.GetShotDamage(mMagnetItemMaxHealth);
+            if (aDamage > 0 && mBoard->mProjectiles.mSize >= mBoard->mProjectiles.mMaxSize)
+                return;
+
             mState = PlantState::STATE_READY;
 
             float aAnimRate = RandRangeFloat(10.0f, 15.0f);
@@ -2345,7 +2415,15 @@ void Plant::UpdateMagnetShroom()
                 aBodyReanim->mAnimRate = 0.0f;
             }
 
-            mMagnetItems[0].mItemType = MagnetItemType::MAGNET_ITEM_NONE;
+            if (aDamage > 0)
+            {
+                int aY = mY + 20 + PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow);
+                Projectile* aShot = mBoard->AddProjectile(mX + 20, aY, mRenderOrder + 1, mRow, PROJECTILE_MAGNET_ITEM);
+                aShot->mMagnetItemType = anItem.mItemType;
+                aShot->mMagnetDamage = aDamage;
+            }
+            anItem.mItemType = MAGNET_ITEM_NONE;
+            mMagnetItemMaxHealth = 0;
         }
     }
     else if (mState == PlantState::STATE_MAGNETSHROOM_SUCKING)
@@ -2464,6 +2542,7 @@ void Plant::UpdateMagnetShroom()
             aMagnetItem->mDestOffsetX = RandRangeFloat(-10.0f, 10.0f) + 10.0f;
             aMagnetItem->mDestOffsetY = RandRangeFloat(-10.0f, 10.0f);
             aMagnetItem->mItemType = MagnetItemType::MAGNET_ITEM_LADDER_PLACED;
+            mMagnetItemMaxHealth = 500;
         }
     }
 }
@@ -3638,7 +3717,7 @@ void Plant::UpdateShooting(bool theInPlanternAura)
             int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PARTICLE, mRow, 0);
             AddAttachedParticle(mX + 40, mY + 40, aRenderPosition, ParticleEffect::PARTICLE_GLOOMCLOUD);
         }
-        if (mShootingCounter == 126 || mShootingCounter == 98 || mShootingCounter == 70 || mShootingCounter == 42)
+        if (mShootingCounter == GLOOM_FIRST_PULSE || mShootingCounter == 98 || mShootingCounter == 70 || mShootingCounter == 42)
         {
             Fire(nullptr, mRow, PlantWeapon::WEAPON_PRIMARY);
         }
@@ -4134,6 +4213,39 @@ void Plant::GetPeaHeadOffset(int& theOffsetX, int& theOffsetY)
     theOffsetY = aTransform.mTransY;
 }
 
+Image* MagnetItem::GetImage(MagnetItemType theType, int& theCelCol)
+{
+    theCelCol = 0;
+    switch (theType)
+    {
+    case MAGNET_ITEM_PAIL_1: return IMAGE_REANIM_ZOMBIE_BUCKET1;
+    case MAGNET_ITEM_PAIL_2: return IMAGE_REANIM_ZOMBIE_BUCKET2;
+    case MAGNET_ITEM_PAIL_3: return IMAGE_REANIM_ZOMBIE_BUCKET3;
+    case MAGNET_ITEM_FOOTBALL_HELMET_1: return IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET;
+    case MAGNET_ITEM_FOOTBALL_HELMET_2: return IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET2;
+    case MAGNET_ITEM_FOOTBALL_HELMET_3: return IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET3;
+    case MAGNET_ITEM_DOOR_1: return IMAGE_REANIM_ZOMBIE_SCREENDOOR1;
+    case MAGNET_ITEM_DOOR_2: return IMAGE_REANIM_ZOMBIE_SCREENDOOR2;
+    case MAGNET_ITEM_DOOR_3: return IMAGE_REANIM_ZOMBIE_SCREENDOOR3;
+    case MAGNET_ITEM_LADDER_1: return IMAGE_REANIM_ZOMBIE_LADDER_1;
+    case MAGNET_ITEM_LADDER_2: return IMAGE_REANIM_ZOMBIE_LADDER_1_DAMAGE1;
+    case MAGNET_ITEM_LADDER_3: return IMAGE_REANIM_ZOMBIE_LADDER_1_DAMAGE2;
+    case MAGNET_ITEM_LADDER_PLACED: return IMAGE_REANIM_ZOMBIE_LADDER_5;
+    case MAGNET_ITEM_JACK_IN_THE_BOX: return IMAGE_REANIM_ZOMBIE_JACKBOX_BOX;
+    case MAGNET_ITEM_PICK_AXE: return IMAGE_REANIM_ZOMBIE_DIGGER_PICKAXE;
+    case MAGNET_ITEM_SILVER_COIN: return IMAGE_REANIM_COIN_SILVER_DOLLAR;
+    case MAGNET_ITEM_GOLD_COIN: return IMAGE_REANIM_COIN_GOLD_DOLLAR;
+    case MAGNET_ITEM_DIAMOND: return IMAGE_REANIM_DIAMOND;
+    case MAGNET_ITEM_POGO_1:
+    case MAGNET_ITEM_POGO_2:
+    case MAGNET_ITEM_POGO_3:
+        theCelCol = theType - MAGNET_ITEM_POGO_1;
+        return IMAGE_ZOMBIEPOGO;
+    default:
+        return nullptr;
+    }
+}
+
 // GOTY @Patoke: 0x468EB0
 void Plant::DrawMagnetItems(Graphics* g)
 {
@@ -4146,93 +4258,10 @@ void Plant::DrawMagnetItems(Graphics* g)
         if (aMagnetItem->mItemType != MagnetItemType::MAGNET_ITEM_NONE)
         {
             int aCelRow = 0, aCelCol = 0;
-            Image* aImage = nullptr;
-            float aScale = 0.8f;
-
-            if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PAIL_1)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_BUCKET1;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PAIL_2)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_BUCKET2;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PAIL_3)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_BUCKET3;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_FOOTBALL_HELMET_1)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_FOOTBALL_HELMET_2)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET2;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_FOOTBALL_HELMET_3)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_FOOTBALL_HELMET3;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_DOOR_1)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_SCREENDOOR1;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_DOOR_2)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_SCREENDOOR2;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_DOOR_3)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_SCREENDOOR3;
-            }
-            else if (aMagnetItem->mItemType >= MagnetItemType::MAGNET_ITEM_POGO_1 && aMagnetItem->mItemType <= MagnetItemType::MAGNET_ITEM_POGO_3)
-            {
-                aCelCol = static_cast<int>(aMagnetItem->mItemType) - static_cast<int>(MagnetItemType::MAGNET_ITEM_POGO_1);
-                aImage = IMAGE_ZOMBIEPOGO;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_LADDER_1)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_LADDER_1;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_LADDER_2)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_LADDER_1_DAMAGE1;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_LADDER_3)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_LADDER_1_DAMAGE2;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_LADDER_PLACED)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_LADDER_5;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_JACK_IN_THE_BOX)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_JACKBOX_BOX;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PICK_AXE)
-            {
-                aImage = IMAGE_REANIM_ZOMBIE_DIGGER_PICKAXE;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_SILVER_COIN)
-            {
-                aScale = 1.0f;
-                aImage = IMAGE_REANIM_COIN_SILVER_DOLLAR;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_GOLD_COIN)
-            {
-                aScale = 1.0f;
-                aImage = IMAGE_REANIM_COIN_GOLD_DOLLAR;
-            }
-            else if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_DIAMOND)
-            {
-                aScale = 1.0f;
-                aImage = IMAGE_REANIM_DIAMOND;
-            }
-            else
-            {
-                TOD_ASSERT(false);
-            }
+            Image* aImage = MagnetItem::GetImage(aMagnetItem->mItemType, aCelCol);
+            if (!aImage)
+                continue;
+            float aScale = mSeedType == SEED_GOLD_MAGNET ? 1.0f : 0.8f;
 
             if (aScale == 1.0f)
             {
@@ -4970,6 +4999,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
     if (mSeedType == SeedType::SEED_GLOOMSHROOM)
     {
         DoRowAreaDamage(20, 2U);
+        GloomShroomSporeFire();
         return nullptr;
     }
     if (mSeedType == SeedType::SEED_STARFRUIT)
@@ -5277,6 +5307,42 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
     return aProjectile;
 }
 
+static bool GloomSporeCanHit(const Plant& thePlant, Zombie& theZombie, int theRowDeviation)
+{
+    // 与实际碰撞一致：先检查横向重叠，再按孢子中心判断行。预判包括首次喷烟前的蓄力。
+    const Rect aRect = theZombie.GetZombieRect();
+    constexpr int aWindup = GLOOM_SHOOTING_TICKS - GLOOM_FIRST_PULSE;
+    const float aLead = theZombie.ZombieTargetLeadX(aWindup);
+    const float aSpeed = (aLead - (aRect.mX + aRect.mWidth / 2)) / aWindup;
+    for (const auto& aSpore : GLOOM_SPORES)
+    {
+        if ((theRowDeviation == 0 && aSpore.mVelY != 0) ||
+            (theRowDeviation != 0 && aSpore.mVelY * theRowDeviation <= 0))
+            continue;
+
+        float aX = aSpore.OriginX(thePlant);
+        float aY = aSpore.OriginY(thePlant);
+        float aLeft = aLead - aRect.mWidth / 2;
+        // 两者已相互远离时，跳过此方向的剩余飞行时间。
+        while ((aSpore.mVelX > aSpeed || aX + Projectile::DEFAULT_WIDTH > aLeft) &&
+               (aSpore.mVelX < aSpeed || aX < aLeft + aRect.mWidth))
+        {
+            aX += aSpore.mVelX;
+            aY += aSpore.mVelY;
+            aLeft += aSpeed;
+            if (aX < -Projectile::DEFAULT_WIDTH || aX > WIDE_BOARD_WIDTH || aY < 0 || aY > BOARD_HEIGHT)
+                break;
+            const int aShotX = static_cast<int>(aX);
+            if (aShotX + Projectile::DEFAULT_WIDTH <= aLeft || aShotX >= aLeft + aRect.mWidth)
+                continue;
+            if (theRowDeviation == 0 || thePlant.mBoard->PixelToGridYKeepOnBoard(
+                    aX + Projectile::PUFF_CENTER, aY + Projectile::PUFF_CENTER) == theZombie.mRow)
+                return true;
+        }
+    }
+    return false;
+}
+
 Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
 {
     int aDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
@@ -5310,16 +5376,20 @@ Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
             }
         }
 
+        if (mSeedType == SeedType::SEED_GLOOMSHROOM)
+        {
+            if (!aZombie->EffectedByDamage(aDamageRangeFlags))
+                continue;
+            // 只需一个目标即可启动四连喷。近身索敌仍使用原来的烟雾范围。
+            if ((abs(aRowDeviation) <= 1 && GetRectOverlap(aAttackRect, aZombie->GetZombieRect()) >= 0) ||
+                GloomSporeCanHit(*this, *aZombie, aRowDeviation))
+                return aZombie;
+            continue;
+        }
+
         if (mSeedType != SeedType::SEED_CATTAIL)
         {
-            if (mSeedType == SeedType::SEED_GLOOMSHROOM)
-            {
-                if (aRowDeviation < -1 || aRowDeviation > 1)
-                {
-                    continue;
-                }
-            }
-            else if (needPortalCheck)
+            if (needPortalCheck)
             {
                 if (!mBoard->mChallenge->CanTargetZombieWithPortals(this, aZombie))
                 {

@@ -826,7 +826,8 @@ enum ProjectileType : int32_t
     PROJECTILE_CACTUS_SPIKE_WHITE = 16,
     PROJECTILE_BIG_STAR = 17,
     PROJECTILE_MAGNET_ITEM = 18,
-    NUM_PROJECTILES = 19
+    PROJECTILE_BIG_CABBAGE = 19,
+    NUM_PROJECTILES = 20
 };
 enum ReanimationType : uint32_t {
     REANIM_NONE = static_cast<uint32_t>(-1),

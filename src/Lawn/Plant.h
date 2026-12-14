@@ -207,7 +207,7 @@ public:
     int32_t                 mLaunchRate;
     Rect                    mPlantRect;
     Rect                    mPlantAttackRect;
-    int32_t                 mTargetX;
+    int32_t                 mTargetX;  // Stores the next volley size for Kernel-pult.
     int32_t                 mTargetY;
     int32_t                 mStartRow;
     ParticleSystemID        mParticleID;

@@ -5872,6 +5872,11 @@ void Zombie::DrawReanim(Graphics* g, const ZombieDrawPosition& theDrawPos, int t
     aBodyReanim->mColorOverride = aColorOverride;
     aBodyReanim->mExtraAdditiveColor = aExtraAdditiveColor;
     aBodyReanim->mEnableExtraAdditiveDraw = aEnableExtraAdditiveDraw;
+    aBodyReanim->mEnableExtraOverlayDraw = mZombiePhase == ZombiePhase::PHASE_LADDER_PLACING;
+    if (aBodyReanim->mEnableExtraOverlayDraw)
+    {
+        aBodyReanim->mExtraOverlayColor = Color(255, 255, 255, 32);
+    }
 
     if (mZombieType == ZombieType::ZOMBIE_BOBSLED)
     {
@@ -8271,7 +8276,8 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
 
 void Zombie::TakeDamage(int theDamage, unsigned int theDamageFlags)
 {
-    if (mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING || IsDeadOrDying())
+    if (mZombiePhase == ZombiePhase::PHASE_JACK_IN_THE_BOX_POPPING ||
+        mZombiePhase == ZombiePhase::PHASE_LADDER_PLACING || IsDeadOrDying())
         return;
 
     int aDamageRemaining = theDamage;
@@ -8353,7 +8359,8 @@ bool Zombie::CanBeChilled()
         mZombiePhase == ZombiePhase::PHASE_DIGGER_TUNNELING_PAUSE_WITHOUT_AXE ||
         mZombiePhase == ZombiePhase::PHASE_DIGGER_RISE_WITHOUT_AXE ||
         mZombiePhase == ZombiePhase::PHASE_RISING_FROM_GRAVE ||
-        mZombiePhase == ZombiePhase::PHASE_DANCER_RISING)
+        mZombiePhase == ZombiePhase::PHASE_DANCER_RISING ||
+        mZombiePhase == ZombiePhase::PHASE_LADDER_PLACING)
         return false;
 
     if (mMindControlled)
@@ -8391,6 +8398,11 @@ bool Zombie::CanBeFrozen()
 
 bool Zombie::EffectedByDamage(unsigned int theDamageRangeFlags)
 {
+    if (mZombiePhase == ZombiePhase::PHASE_LADDER_PLACING)
+    {
+        return false;
+    }
+
     if (!TestBit(theDamageRangeFlags, static_cast<int>(DamageRangeFlags::DAMAGES_DYING)) && IsDeadOrDying())
     {
         return false;

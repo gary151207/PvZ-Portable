@@ -45,6 +45,7 @@ static const int BLUE_FIRE_CHANCE_PERCENT = 10;
 static const int BLUE_FIRE_DAMAGE = 80;
 static constexpr int CACTUS_SPIKE_PENETRATIONS = 5;
 static constexpr int BIG_STAR_SCALE = 2;
+static constexpr float BIG_CABBAGE_SCALE = 3.0f;
 static constexpr int CATTAIL_SKY_HEIGHT = 700;
 static constexpr int CATTAIL_SKY_SPEED = 8;
 static constexpr int CATTAIL_SKY_PHASE_TICKS = CATTAIL_SKY_HEIGHT / CATTAIL_SKY_SPEED + 1;
@@ -76,7 +77,8 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE,  0,  20  },
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 },
 	{ ProjectileType::PROJECTILE_BIG_STAR,      0,  40  },
-	{ ProjectileType::PROJECTILE_MAGNET_ITEM,   0,   0  }
+	{ ProjectileType::PROJECTILE_MAGNET_ITEM,   0,   0  },
+	{ ProjectileType::PROJECTILE_BIG_CABBAGE,   0, 120  }
 };
 
 Projectile::Projectile()
@@ -137,6 +139,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 		FindMagnetTarget();
 		break;
 	case ProjectileType::PROJECTILE_CABBAGE:
+	case ProjectileType::PROJECTILE_BIG_CABBAGE:
 	case ProjectileType::PROJECTILE_BUTTER:
 		mRotation = -7 * PI / 25;  // DEG_TO_RAD(-50.4f);
 		mRotationSpeed = RandRangeFloat(-0.08f, -0.02f);
@@ -759,7 +762,8 @@ void Projectile::UpdateLobMotion()
 		{
 			aMinCollisionZ = -35.0f;
 		}
-		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL)
+		else if (mProjectileType == ProjectileType::PROJECTILE_CABBAGE ||
+			mProjectileType == ProjectileType::PROJECTILE_BIG_CABBAGE || mProjectileType == ProjectileType::PROJECTILE_KERNEL)
 		{
 			aMinCollisionZ = -30.0f;
 		}
@@ -1180,6 +1184,7 @@ void Projectile::DoImpact(Zombie* theZombie)
 		aEffect = ParticleEffect::PARTICLE_PUFF_SPLAT;
 		break;
 	case ProjectileType::PROJECTILE_CABBAGE:
+	case ProjectileType::PROJECTILE_BIG_CABBAGE:
 		aSplatPosX = aLastPosX - 38.0f;
 		aSplatPosY = aLastPosY + 23.0f;
 		aEffect = ParticleEffect::PARTICLE_CABBAGE_SPLAT;
@@ -1243,7 +1248,8 @@ void Projectile::Update()
 	if (mProjectileType == ProjectileType::PROJECTILE_PEA || 
 		mProjectileType == ProjectileType::PROJECTILE_SNOWPEA || 
 		mProjectileType == ProjectileType::PROJECTILE_ICE_SPIKE || 
-		mProjectileType == ProjectileType::PROJECTILE_CABBAGE || 
+		mProjectileType == ProjectileType::PROJECTILE_CABBAGE ||
+		mProjectileType == ProjectileType::PROJECTILE_BIG_CABBAGE ||
 		mProjectileType == ProjectileType::PROJECTILE_MELON || 
 		mProjectileType == ProjectileType::PROJECTILE_WINTERMELON || 
 		mProjectileType == ProjectileType::PROJECTILE_KERNEL || 
@@ -1333,8 +1339,9 @@ void Projectile::Draw(Graphics* g)
 		aScale = 1.1f;
 		break;
 	case ProjectileType::PROJECTILE_CABBAGE:
+	case ProjectileType::PROJECTILE_BIG_CABBAGE:
 		aImage = IMAGE_REANIM_CABBAGEPULT_CABBAGE;
-		aScale = 1.0f;
+		aScale = mProjectileType == ProjectileType::PROJECTILE_BIG_CABBAGE ? BIG_CABBAGE_SCALE : 1.0f;
 		break;
 	case ProjectileType::PROJECTILE_KERNEL:
 		aImage = IMAGE_REANIM_CORNPULT_KERNAL;
@@ -1441,6 +1448,7 @@ void Projectile::DrawShadow(Graphics* g)
 		break;
 
 	case ProjectileType::PROJECTILE_CABBAGE:
+	case ProjectileType::PROJECTILE_BIG_CABBAGE:
 	case ProjectileType::PROJECTILE_KERNEL:
 	case ProjectileType::PROJECTILE_BUTTER:
 	case ProjectileType::PROJECTILE_MELON:
@@ -1472,6 +1480,14 @@ void Projectile::DrawShadow(Graphics* g)
 		aScale *= 200.0f / (aHeight + 200.0f);
 	}
 
+	if (mProjectileType == ProjectileType::PROJECTILE_BIG_CABBAGE)
+	{
+		// TodDrawImageCelScaledF scales from the top left. Keep the shadow centered.
+		float aHalfGrowth = 0.5f * aScale * (BIG_CABBAGE_SCALE - 1.0f);
+		aOffsetX -= IMAGE_PEA_SHADOWS->GetCelWidth() * aHalfGrowth;
+		aOffsetY -= IMAGE_PEA_SHADOWS->GetCelHeight() * aHalfGrowth;
+		aScale *= BIG_CABBAGE_SCALE;
+	}
 	TodDrawImageCelScaledF(g, IMAGE_PEA_SHADOWS, aOffsetX, (mShadowY - mPosY + aOffsetY), aCelCol, 0, aScale * aStretch, aScale);
 }
 

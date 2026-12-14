@@ -63,6 +63,8 @@ static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
 static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
 static const int STARFRUIT_BIG_STAR_CHANCE_PERCENT = 15;
+static constexpr int CABBAGEPULT_BIG_CABBAGE_CHANCE_PERCENT = 20;
+static constexpr float KERNELPULT_VOLLEY_SPREAD_X = 16.0f;
 static const int SPLITPEA_FIRE_PEA_CHANCE_PERCENT = 20;
 static const int SPLITPEA_FIRE_PEA_HEIGHT_OFFSET = 16;
 //+Gaga: 双发射手/机枪射手的扇形散射概率与偏角、机枪射手的攻击间隔与四连发压缩参数、
@@ -212,7 +214,7 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
     mShakeOffsetX = 0.0f;
     mShakeOffsetY = 0.0f;
     mFrameLength = RandRangeInt(12, 18);
-    mTargetX = -1;
+    mTargetX = theSeedType == SeedType::SEED_KERNELPULT ? 1 : -1;
     mTargetY = -1;
     mStartRow = mRow;
     mNumFrames = 5;
@@ -5039,7 +5041,9 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         aProjectileType = ProjectileType::PROJECTILE_SPIKE;
         break;
     case SeedType::SEED_CABBAGEPULT:
-        aProjectileType = ProjectileType::PROJECTILE_CABBAGE;
+        aProjectileType = Sexy::Rand(100) < CABBAGEPULT_BIG_CABBAGE_CHANCE_PERCENT
+            ? ProjectileType::PROJECTILE_BIG_CABBAGE
+            : ProjectileType::PROJECTILE_CABBAGE;
         break;
     case SeedType::SEED_KERNELPULT:
         aProjectileType = ProjectileType::PROJECTILE_KERNEL;
@@ -5057,9 +5061,20 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         TOD_ASSERT(false);
         break;
     }
-    if (mSeedType == SeedType::SEED_KERNELPULT && thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
+    const bool aIsKernelPult = mSeedType == SeedType::SEED_KERNELPULT;
+    unsigned int aVolleySize = 1;
+    unsigned int aShotCount = 1;
+    if (aIsKernelPult)
     {
-        aProjectileType = ProjectileType::PROJECTILE_BUTTER;
+        const auto& aProjectiles = mBoard->mProjectiles;
+        // Older saves have -1 in this slot, which starts the plant at one shot.
+        aVolleySize = std::min(static_cast<unsigned int>(std::max<int32_t>(1, mTargetX)), aProjectiles.mMaxSize);
+        aShotCount = std::min(aVolleySize, aProjectiles.mMaxSize - aProjectiles.mSize);
+        if (aShotCount == 0)
+            return nullptr;
+
+        if (thePlantWeapon == PlantWeapon::WEAPON_SECONDARY)
+            aProjectileType = ProjectileType::PROJECTILE_BUTTER;
     }
 
     mApp->PlayFoley(FoleyType::FOLEY_THROW);
@@ -5239,11 +5254,29 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
             aRangeX = 40.0f;
         }
 
-        aProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
-        aProjectile->mVelX = aRangeX / 120.0f;
-        aProjectile->mVelY = 0.0f;
-        aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
-        aProjectile->mAccZ = 0.115f;
+        const float aSpreadStep = KERNELPULT_VOLLEY_SPREAD_X / std::max(1U, aShotCount - 1);
+        for (unsigned int aShotIndex = 0; aShotIndex < aShotCount; ++aShotIndex)
+        {
+            Projectile* aLobbedProjectile = aProjectile;
+            if (aShotIndex > 0)
+            {
+                aLobbedProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
+                aLobbedProjectile->mDamageRangeFlags = aProjectile->mDamageRangeFlags;
+            }
+
+            aLobbedProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;
+            aLobbedProjectile->mVelX = (aRangeX + aSpreadStep * aShotIndex) / 120.0f;
+            aLobbedProjectile->mVelY = 0.0f;
+            aLobbedProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
+            aLobbedProjectile->mAccZ = 0.115f;
+        }
+
+        if (aIsKernelPult)
+        {
+            mTargetX = aProjectileType == ProjectileType::PROJECTILE_BUTTER
+                ? 1
+                : static_cast<int32_t>(std::min(aVolleySize + 1, mBoard->mProjectiles.mMaxSize));
+        }
     }
     else if (mSeedType == SeedType::SEED_THREEPEATER)
     {

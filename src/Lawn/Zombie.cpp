@@ -2152,6 +2152,8 @@ void Zombie::UpdateZombieGargantuar()
         Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
         if (aBodyReanim->ShouldTriggerTimedEvent(0.64f))
         {
+            int aSmashGridX = -1;
+            int aSmashGridY = mRow;
 #ifdef DO_FIX_BUGS
             if (mMindControlled)  // 魅惑巨人砸僵尸
             {
@@ -2168,6 +2170,8 @@ void Zombie::UpdateZombieGargantuar()
                 Plant* aPlant = FindPlantTarget(ZombieAttackType::ATTACKTYPE_CHEW);
                 if (aPlant)
                 {
+                    aSmashGridX = aPlant->mPlantCol;
+                    aSmashGridY = aPlant->mRow;
                     if (aPlant->mSeedType == SeedType::SEED_SPIKEROCK)
                     {
                         TakeDamage(20, 32U);
@@ -2189,6 +2193,11 @@ void Zombie::UpdateZombieGargantuar()
                     GridItem* aScaryPot = mBoard->GetScaryPotAt(aGridX, mRow);
                     if (aScaryPot)
                     {
+                        if (aSmashGridX < 0)
+                        {
+                            aSmashGridX = aScaryPot->mGridX;
+                            aSmashGridY = aScaryPot->mGridY;
+                        }
                         mBoard->mChallenge->ScaryPotterOpenPot(aScaryPot);
                     }
                 }
@@ -2198,8 +2207,31 @@ void Zombie::UpdateZombieGargantuar()
                     GridItem* aBrain = mBoard->mChallenge->IZombieGetBrainTarget(this);
                     if (aBrain)
                     {
+                        if (aSmashGridX < 0)
+                        {
+                            aSmashGridX = aBrain->mGridX;
+                            aSmashGridY = aBrain->mGridY;
+                        }
                         mBoard->mChallenge->IZombieSquishBrain(aBrain);
                     }
+                }
+            }
+
+            if (!mMindControlled)
+            {
+                if (aSmashGridX < 0)
+                {
+                    aSmashGridX = mBoard->PixelToGridXKeepOnBoard(static_cast<int>(mPosX), static_cast<int>(mPosY));
+                }
+
+                Zombie* aZombieImp = mBoard->AddZombieInRow(ZombieType::ZOMBIE_IMP, mRow, mFromWave);
+                if (aZombieImp)
+                {
+                    aZombieImp->mPosX = mBoard->GridToPixelX(aSmashGridX, aSmashGridY) - 30.0f;
+                    aZombieImp->mPosY = mBoard->GetPosYBasedOnRow(aZombieImp->mPosX, mRow);
+                    aZombieImp->SetRow(mRow);
+                    aZombieImp->mX = static_cast<int>(aZombieImp->mPosX);
+                    aZombieImp->mY = static_cast<int>(aZombieImp->mPosY);
                 }
             }
 

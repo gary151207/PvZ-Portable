@@ -104,6 +104,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mShadowY = mBoard->GridToPixelY(aGridX, theRow) + (mBoard->StageHasRoof() ? ROOF_SHADOW_OFFSET : 67);
 	mHitTorchwoodGridX = -1;
 	mBlueFire = false;
+	mMelonDamageBoosted = false;
 	mCattailDamageBoosted = false;
 	mMagnetItemType = MAGNET_ITEM_NONE;
 	mMagnetDamage = 0;
@@ -1365,11 +1366,11 @@ void Projectile::Draw(Graphics* g)
 		aScale = 0.8f;
 		break;
 	case ProjectileType::PROJECTILE_MELON:
-		aImage = IMAGE_REANIM_MELONPULT_MELON;
+		aImage = mMelonDamageBoosted ? IMAGE_REANIM_MELONPULT_SLICE : IMAGE_REANIM_MELONPULT_MELON;
 		aScale = 1.0f;
 		break;
 	case ProjectileType::PROJECTILE_WINTERMELON:
-		aImage = IMAGE_REANIM_WINTERMELON_PROJECTILE;
+		aImage = mMelonDamageBoosted ? IMAGE_REANIM_WINTERMELON_SLICE : IMAGE_REANIM_WINTERMELON_PROJECTILE;
 		aScale = 1.0f;
 		break;
 	default:
@@ -1639,6 +1640,12 @@ int Projectile::GetDamage()
 	if (mBlueFire)
 	{
 		return BLUE_FIRE_DAMAGE;
+	}
+
+	if (mMelonDamageBoosted &&
+		(mProjectileType == ProjectileType::PROJECTILE_MELON || mProjectileType == ProjectileType::PROJECTILE_WINTERMELON))
+	{
+		return GetProjectileDef().mDamage * 2;
 	}
 
 	return GetProjectileDef().mDamage;

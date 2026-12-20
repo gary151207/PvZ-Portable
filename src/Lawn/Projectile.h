@@ -71,6 +71,7 @@ public:
     int32_t                 mDamageRangeFlags;
     int32_t                 mHitTorchwoodGridX;
     bool                    mBlueFire;  // +Gaga: 火炬树桩点燃时随机变异出的蓝火豌豆
+    bool                    mMelonDamageBoosted;  // +Gaga: 西瓜片/冰瓜片的双倍伤害标记
     bool                    mCattailDamageBoosted;  // Fits in the alignment padding before mAttachmentID.
     AttachmentID            mAttachmentID;
     float                   mCobTargetX;

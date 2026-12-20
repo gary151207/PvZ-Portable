@@ -64,6 +64,7 @@ static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
 static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
 static const int STARFRUIT_BIG_STAR_CHANCE_PERCENT = 15;
 static constexpr int CABBAGEPULT_BIG_CABBAGE_CHANCE_PERCENT = 20;
+static constexpr int MELONPULT_SLICE_CHANCE_PERCENT = 20;
 static constexpr float KERNELPULT_VOLLEY_SPREAD_X = 16.0f;
 static const int SPLITPEA_FIRE_PEA_CHANCE_PERCENT = 20;
 static const int SPLITPEA_FIRE_PEA_HEIGHT_OFFSET = 16;
@@ -5221,6 +5222,10 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
 
     Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
     aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+    if (mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
+    {
+        aProjectile->mMelonDamageBoosted = Sexy::Rand(100) < MELONPULT_SLICE_CHANCE_PERCENT;
+    }
 
     if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
         mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)
@@ -5267,6 +5272,7 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
             {
                 aLobbedProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
                 aLobbedProjectile->mDamageRangeFlags = aProjectile->mDamageRangeFlags;
+                aLobbedProjectile->mMelonDamageBoosted = aProjectile->mMelonDamageBoosted;
             }
 
             aLobbedProjectile->mMotionType = ProjectileMotion::MOTION_LOBBED;

@@ -966,6 +966,8 @@ static void SyncProjectileTailPortable(PortableSaveContext& theContext, Projecti
 	theContext.SyncInt32(theProjectile.mLastPortalX);
 	//+Gaga: 蓝火豌豆标记。追加在尾部，旧存档读到这里会按 false 处理
 	theContext.SyncBool(theProjectile.mBlueFire);
+	//+Gaga: 西瓜片/冰瓜片强化标记。追加在尾部，旧存档读到这里会按 false 处理
+	theContext.SyncBool(theProjectile.mMelonDamageBoosted);
 }
 
 static void SyncCoinTailPortable(PortableSaveContext& theContext, Coin& theCoin)

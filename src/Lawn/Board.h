@@ -454,6 +454,7 @@ public:
 	ZombieType						GetIntroducedZombieType();
 	void							PickSpecialGraveStone();
 	float							GetPosYBasedOnRow(float thePosX, int theRow);
+	static float					GetRoofSlopeOffset(float thePosX);
 	void							NextWaveComing();
 	bool							BungeeIsTargetingCell(int theGridX, int theGridY);
 	/*inline*/ int					PlantingPixelToGridX(int theX, int theY, SeedType theSeedType);

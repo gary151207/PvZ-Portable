@@ -148,6 +148,28 @@ void FilterEffectDoWhite(MemoryImage* theImage)
 			*ptr++ |= 0x00FFFFFF;
 }
 
+static void FilterEffectReplaceGreenHue(MemoryImage* theImage, float theHue)
+{
+	const int aPixelCount = theImage->mWidth * theImage->mHeight;
+	for (int i = 0; i < aPixelCount; ++i)
+	{
+		uint32_t& aPixel = theImage->mBits[i];
+		float aRed = ((aPixel >> 16) & 255) / 255.0f;
+		float aGreen = ((aPixel >> 8) & 255) / 255.0f;
+		float aBlue = (aPixel & 255) / 255.0f;
+		if (aGreen <= std::max(aRed, aBlue))
+			continue;
+
+		float aHue, aSaturation, aLightness;
+		RGB_to_HSL(aRed, aGreen, aBlue, aHue, aSaturation, aLightness);
+		HSL_to_RGB(theHue, aSaturation, aLightness, aRed, aGreen, aBlue);
+		aPixel = (aPixel & 0xFF000000U) |
+			(static_cast<uint32_t>(FloatRoundToInt(aRed * 255.0f)) << 16) |
+			(static_cast<uint32_t>(FloatRoundToInt(aGreen * 255.0f)) << 8) |
+			static_cast<uint32_t>(FloatRoundToInt(aBlue * 255.0f));
+	}
+}
+
 MemoryImage* FilterEffectCreateImage(Image* theImage, FilterEffect theFilterEffect)
 {
 	MemoryImage* aImage = new MemoryImage();
@@ -169,6 +191,8 @@ MemoryImage* FilterEffectCreateImage(Image* theImage, FilterEffect theFilterEffe
 	case FilterEffect::FILTER_EFFECT_WASHED_OUT:		FilterEffectDoWashedOut(aImage);		break;
 	case FilterEffect::FILTER_EFFECT_LESS_WASHED_OUT:	FilterEffectDoLessWashedOut(aImage);	break;
 	case FilterEffect::FILTER_EFFECT_WHITE:				FilterEffectDoWhite(aImage);			break;
+	case FilterEffect::FILTER_EFFECT_GREEN_TO_RED:		FilterEffectReplaceGreenHue(aImage, 0.0f); break;
+	case FilterEffect::FILTER_EFFECT_GREEN_TO_BLUE:		FilterEffectReplaceGreenHue(aImage, 0.61f); break;
 	case FilterEffect::NUM_FILTER_EFFECTS:
 	case FilterEffect::FILTER_EFFECT_NONE:
 		break;

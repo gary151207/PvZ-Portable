@@ -67,6 +67,14 @@ enum ZombieAttackType : int32_t
     ATTACKTYPE_LADDER
 };
 
+enum class CatapultVariant : uint8_t
+{
+    None,
+    Green,
+    Red,
+    Blue
+};
+
 enum ZombieParts : int32_t
 {
     PART_BODY,
@@ -125,6 +133,7 @@ public:
     int32_t                         mPrevFrame;
     bool                            mVariant;
     bool                            mIsEating;
+    CatapultVariant                 mCatapultVariant;  // Uses existing padding to keep the legacy save layout.
     int32_t                         mJustGotShotCounter;
     int32_t                         mShieldJustGotShotCounter;
     int32_t                         mShieldRecoilCounter;
@@ -230,7 +239,7 @@ public:
     Plant*                          FindSquishTarget(ZombieAttackType theAttackType);
     bool                            CheckSquish(ZombieAttackType theAttackType);
     bool                            CheckChargeHit(int theDamage);
-    void                            DamageAllInSquare(int theX, int theY, int theDamage);
+    void                            DamageChargeTarget(Plant* thePlant, int theDamage);
     void                            RiseFromGrave(int theCol, int theRow);
     void                            UpdateZombieRiseFromGrave();
     void                            UpdateDamageStates(unsigned int theDamageFlags);
@@ -309,6 +318,8 @@ public:
     void                            DropHead(unsigned int theDamageFlags);
     bool                            CanTargetPlant(Plant* thePlant, ZombieAttackType theAttackType);
     void                            UpdateZombieCatapult();
+    void                            StartCatapultLaunch(int theBlendTime);
+    void                            UpdateCatapultBumper(bool theDamaged);
     Plant*                          FindCatapultTarget();
     void                            ZombieCatapultFire(Plant* thePlant);
     void                            UpdateClimbingLadder();

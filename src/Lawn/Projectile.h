@@ -81,6 +81,7 @@ public:
 public:
     static constexpr int    STAR_DIRECTION_COUNT = 5;
     static constexpr int    PUFF_CENTER = 13;
+    static constexpr int    ROOF_SHADOW_OFFSET = 55;
     static constexpr int    DEFAULT_WIDTH = 40;
 
     Projectile();
@@ -119,6 +120,7 @@ public:
     bool                    PeaAboutToHitTorchwood();
 
 private:
+    bool                    IsGloomSpore() const;
     Zombie*                 FindMagnetTarget();
     bool                    IsStar() const;
     void                    SpawnStarFragments(ZombieID theHitZombieID);

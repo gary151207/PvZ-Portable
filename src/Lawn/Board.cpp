@@ -9999,18 +9999,15 @@ int Board::GridToPixelX(int theGridX, int theGridY)
 	return theGridX * 80 + LAWN_XMIN;
 }
 
+float Board::GetRoofSlopeOffset(float thePosX)
+{
+	return std::max(440.0f - thePosX, 0.0f) * 0.25f;
+}
+
 float Board::GetPosYBasedOnRow(float thePosX, int theRow)
 {
 	if (StageHasRoof())
-	{
-		float aSlopeOffset = 0.0f;
-		if (thePosX < 440.0f)
-		{
-			aSlopeOffset = (440.0f - thePosX) * 0.25f;
-		}
-
-		return GridToPixelY(8, theRow) + aSlopeOffset;
-	}
+		return GridToPixelY(8, theRow) + GetRoofSlopeOffset(thePosX);
 	
 	return GridToPixelY(0, theRow);
 }

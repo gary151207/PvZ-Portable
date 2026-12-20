@@ -402,6 +402,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
         mPlantHealth = 400;
         aBodyReanim->SetTruncateDisappearingFrames();
         break;
+    case SeedType::SEED_UMBRELLA:
+        mPlantHealth = 1000;
+        break;
     case SeedType::SEED_GOLD_MAGNET:
         TOD_ASSERT(aBodyReanim);
         aBodyReanim->SetTruncateDisappearingFrames();
@@ -1101,6 +1104,8 @@ void Plant::GloomShroomSporeFire()
         aShot->mDamageRangeFlags = aFlags;
         aShot->mVelX = aSpore.mVelX;
         aShot->mVelY = aSpore.mVelY;
+        if (mBoard->StageHasRoof())
+            aShot->mShadowY = mY + Projectile::ROOF_SHADOW_OFFSET;
     }
 }
 
@@ -5347,6 +5352,7 @@ static bool GloomSporeCanHit(const Plant& thePlant, Zombie& theZombie, int theRo
     constexpr int aWindup = GLOOM_SHOOTING_TICKS - GLOOM_FIRST_PULSE;
     const float aLead = theZombie.ZombieTargetLeadX(aWindup);
     const float aSpeed = (aLead - (aRect.mX + aRect.mWidth / 2)) / aWindup;
+    const bool aHasRoof = thePlant.mBoard->StageHasRoof();
     for (const auto& aSpore : GLOOM_SPORES)
     {
         if ((theRowDeviation == 0 && aSpore.mVelY != 0) ||
@@ -5355,6 +5361,8 @@ static bool GloomSporeCanHit(const Plant& thePlant, Zombie& theZombie, int theRo
 
         float aX = aSpore.OriginX(thePlant);
         float aY = aSpore.OriginY(thePlant);
+        const float aRoofLimit = Board::GetRoofSlopeOffset(aX + Projectile::PUFF_CENTER) +
+            aY - (thePlant.mY + Projectile::ROOF_SHADOW_OFFSET);
         float aLeft = aLead - aRect.mWidth / 2;
         // 两者已相互远离时，跳过此方向的剩余飞行时间。
         while ((aSpore.mVelX > aSpeed || aX + Projectile::DEFAULT_WIDTH > aLeft) &&
@@ -5364,6 +5372,8 @@ static bool GloomSporeCanHit(const Plant& thePlant, Zombie& theZombie, int theRo
             aY += aSpore.mVelY;
             aLeft += aSpeed;
             if (aX < -Projectile::DEFAULT_WIDTH || aX > WIDE_BOARD_WIDTH || aY < 0 || aY > BOARD_HEIGHT)
+                break;
+            if (aHasRoof && Board::GetRoofSlopeOffset(aX + Projectile::PUFF_CENTER) < aRoofLimit)
                 break;
             const int aShotX = static_cast<int>(aX);
             if (aShotX + Projectile::DEFAULT_WIDTH <= aLeft || aShotX >= aLeft + aRect.mWidth)

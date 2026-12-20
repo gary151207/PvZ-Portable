@@ -35,6 +35,7 @@
 #include "../Sexy.TodLib/TodFoley.h"
 #include "../Sexy.TodLib/TodDebug.h"
 #include "../Sexy.TodLib/TodCommon.h"
+#include "../Sexy.TodLib/Definition.h"
 #include "../Sexy.TodLib/Reanimator.h"
 #include "../Sexy.TodLib/Attachment.h"
 #include "../Sexy.TodLib/TodParticle.h"
@@ -145,6 +146,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     mZombieType = theType;
     mVariant = theVariant;
     mIsEating = false;
+    mCatapultVariant = CatapultVariant::None;
     mJustGotShotCounter = 0;
     mShieldJustGotShotCounter = 0;
     mShieldRecoilCounter = 0;
@@ -452,7 +454,15 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         mSummonCounter = 20;
         if (IsOnBoard())
         {
+            constexpr CatapultVariant aVariants[] = { CatapultVariant::Green, CatapultVariant::Red, CatapultVariant::Blue };
+            mCatapultVariant = aVariants[Rand(3)];
+            if (mCatapultVariant == CatapultVariant::Green)
+                mSummonCounter *= 2;
+            if (mCatapultVariant == CatapultVariant::Red)
+                mBodyHealth = mBodyHealth * 3 / 2;
+
             PlayZombieReanim("anim_walk", ReanimLoopType::REANIM_LOOP, 0, 5.5f);
+            UpdateCatapultBumper(false);
         }
         else
         {
@@ -1565,15 +1575,46 @@ Plant* Zombie::FindCatapultTarget()
     return aTarget;
 }
 
+void Zombie::UpdateCatapultBumper(bool theDamaged)
+{
+    Reanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+    if (aBodyReanim == nullptr || aBodyReanim->mReanimationType != ReanimationType::REANIM_CATAPULT ||
+        !aBodyReanim->TrackExists("Zombie_catapult_siding"))
+    {
+        return;
+    }
+
+    Image* aBumper = theDamaged ? IMAGE_REANIM_ZOMBIE_CATAPULT_SIDING_DAMAGE : nullptr;
+    if (mCatapultVariant == CatapultVariant::Red || mCatapultVariant == CatapultVariant::Blue)
+    {
+        if (!theDamaged)
+            DefinitionLoadImage(&aBumper, "IMAGE_REANIM_ZOMBIE_CATAPULT_SIDING");
+
+        if (aBumper != nullptr)
+        {
+            const FilterEffect aFilter = mCatapultVariant == CatapultVariant::Red
+                ? FilterEffect::FILTER_EFFECT_GREEN_TO_RED : FilterEffect::FILTER_EFFECT_GREEN_TO_BLUE;
+            aBumper = FilterEffectGetImage(aBumper, aFilter);
+        }
+    }
+    aBodyReanim->SetImageOverride("Zombie_catapult_siding", aBumper);
+}
+
+void Zombie::StartCatapultLaunch(int theBlendTime)
+{
+    const int aThrowRateMultiplier = mCatapultVariant == CatapultVariant::Blue ? 2 : 1;
+    mZombiePhase = ZombiePhase::PHASE_CATAPULT_LAUNCHING;
+    mPhaseCounter = 300 / aThrowRateMultiplier;
+    PlayZombieReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, theBlendTime, 24.0f * aThrowRateMultiplier);
+}
+
 void Zombie::UpdateZombieCatapult()
 {
     if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_NORMAL)
     {
         if (mPosX <= 650 && FindCatapultTarget() && mSummonCounter > 0)
         {
-            mZombiePhase = ZombiePhase::PHASE_CATAPULT_LAUNCHING;
-            mPhaseCounter = 300;
-            PlayZombieReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 24.0f);
+            StartCatapultLaunch(0);
         }
     }
     else if (mZombiePhase == ZombiePhase::PHASE_CATAPULT_LAUNCHING)
@@ -1621,9 +1662,7 @@ void Zombie::UpdateZombieCatapult()
         Plant* aPlant = FindCatapultTarget();
         if (aPlant)
         {
-            mZombiePhase = ZombiePhase::PHASE_CATAPULT_LAUNCHING;
-            mPhaseCounter = 300;
-            PlayZombieReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 24.0f);
+            StartCatapultLaunch(20);
         }
         else
         {
@@ -6774,44 +6813,29 @@ bool Zombie::CheckSquish(ZombieAttackType theAttackType)
     return aSquished;
 }
 
-//+Gaga: 对某一格内的目标植物造成固定伤害（冲锋撞击用）；不压扁，植物血量耗尽才倒下。
-// 地刺与不可碾压的目标照旧跳过；已武装的土豆雷保留「碰到即引爆」的触点触发。
-void Zombie::DamageAllInSquare(int theX, int theY, int theDamage)
+//+Gaga: 冲锋伤害只结算给选中的植物，已武装的土豆雷被撞到时立即引爆。
+void Zombie::DamageChargeTarget(Plant* thePlant, int theDamage)
 {
-    Plant* aPlant = nullptr;
-    while (mBoard->IteratePlants(aPlant))
+    if (thePlant->mSeedType == SeedType::SEED_POTATOMINE && !thePlant->mIsAsleep &&
+        !thePlant->IsPotatoMineUnderground())
     {
-        if (aPlant->mRow != theY || aPlant->mPlantCol != theX)
-        {
-            continue;
-        }
+        thePlant->Squish();
+        return;
+    }
 
-        if (!CanTargetPlant(aPlant, ZombieAttackType::ATTACKTYPE_DRIVE_OVER) || aPlant->IsSpiky())
-        {
-            continue;
-        }
+    thePlant->mPlantHealth -= theDamage;
+    thePlant->mRecentlyEatenCountdown = 50;
+    thePlant->mEatenFlashCountdown = std::max(thePlant->mEatenFlashCountdown, 50);
 
-        if (aPlant->mSeedType == SeedType::SEED_POTATOMINE && !aPlant->mIsAsleep &&
-            !aPlant->IsPotatoMineUnderground())
-        {
-            aPlant->Squish();
-            continue;
-        }
-
-        aPlant->mPlantHealth -= theDamage;
-        aPlant->mRecentlyEatenCountdown = 50;
-        aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 50);
-
-        if (aPlant->mPlantHealth <= 0)
-        {
-            mBoard->mPlantsEaten++;
-            aPlant->Die();
-            mBoard->mChallenge->ZombieAtePlant(aPlant);
-        }
+    if (thePlant->mPlantHealth <= 0)
+    {
+        mBoard->mPlantsEaten++;
+        thePlant->Die();
+        mBoard->mChallenge->ZombieAtePlant(thePlant);
     }
 }
 
-//+Gaga: 橄榄球僵尸冲锋撞到植物：对撞到的那一格造成固定伤害，返回是否撞到东西
+//+Gaga: 冲锋优先撞击命中格的南瓜，否则伤害实际撞到的植物。
 bool Zombie::CheckChargeHit(int theDamage)
 {
     bool aHit = false;
@@ -6819,7 +6843,13 @@ bool Zombie::CheckChargeHit(int theDamage)
     Plant* aPlant = FindSquishTarget(ZombieAttackType::ATTACKTYPE_DRIVE_OVER);
     if (aPlant)
     {
-        DamageAllInSquare(aPlant->mPlantCol, aPlant->mRow, theDamage);
+        Plant* aPumpkin = mBoard->GetTopPlantAt(aPlant->mPlantCol, aPlant->mRow, PlantPriority::TOPPLANT_ONLY_PUMPKIN);
+        if (aPumpkin && CanTargetPlant(aPumpkin, ZombieAttackType::ATTACKTYPE_DRIVE_OVER))
+        {
+            aPlant = aPumpkin;
+        }
+
+        DamageChargeTarget(aPlant, theDamage);
         mApp->PlayFoley(FoleyType::FOLEY_SQUISH);
         aHit = true;
     }
@@ -8176,19 +8206,18 @@ void Zombie::TakeBodyDamage(int theDamage, unsigned int theDamageFlags)
     }
     else if (mZombieType == ZombieType::ZOMBIE_CATAPULT)
     {
-        Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
         if (TestBit(theDamageFlags, static_cast<int>(DamageFlags::DAMAGE_SPIKE)) || mBodyHealth <= 0)
         {
-            aBodyReanim->SetImageOverride("Zombie_catapult_siding", IMAGE_REANIM_ZOMBIE_CATAPULT_SIDING_DAMAGE);
+            UpdateCatapultBumper(true);
             CatapultDeath(theDamageFlags);
         }
         else if (aDamageIndexBeforeDamage != aDamageIndexAfterDamage)
         {
-            if (aDamageIndexAfterDamage == 1)
+            if (aDamageIndexBeforeDamage == 0 && aDamageIndexAfterDamage > 0)
             {
-                aBodyReanim->SetImageOverride("Zombie_catapult_siding", IMAGE_REANIM_ZOMBIE_CATAPULT_SIDING_DAMAGE);
+                UpdateCatapultBumper(true);
             }
-            else if (aDamageIndexAfterDamage == 2)
+            if (aDamageIndexAfterDamage == 2)
             {
                 AddAttachedParticle(47, 77, ParticleEffect::PARTICLE_ZAMBONI_SMOKE);
             }

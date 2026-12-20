@@ -101,7 +101,7 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mVelY = 0.0f;
 	mVelZ = 0.0f;
 	mAccZ = 0.0f;
-	mShadowY = mBoard->GridToPixelY(aGridX, theRow) + 67.0f;
+	mShadowY = mBoard->GridToPixelY(aGridX, theRow) + (mBoard->StageHasRoof() ? ROOF_SHADOW_OFFSET : 67);
 	mHitTorchwoodGridX = -1;
 	mBlueFire = false;
 	mCattailDamageBoosted = false;
@@ -118,10 +118,6 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 	mCobTargetRow = 0;
 	mTargetZombieID = ZombieID::ZOMBIEID_NULL;
 	mOnHighGround = mBoard->mGridSquareType[aGridX][theRow] == GridSquareType::GRIDSQUARE_HIGH_GROUND;
-	if (mBoard->StageHasRoof())
-	{
-		mShadowY -= 12.0f;
-	}
 	mRenderOrder = theRenderOrder;
 	mRotation = 0.0f;
 	mRotationSpeed = 0.0f;
@@ -430,6 +426,13 @@ void Projectile::CheckForCollision()
 		return;
 	}
 
+	// 屋顶先挡住孢子，再检查同一帧是否撞到僵尸。
+	if (IsGloomSpore() && mBoard->StageHasRoof() && mShadowY < mPosY)
+	{
+		DoImpact(nullptr);
+		return;
+	}
+
 	if ((mProjectileType == ProjectileType::PROJECTILE_PEA || IsStar()) && mShadowY - mPosY > 90.0f)
 	{
 		return;
@@ -480,6 +483,11 @@ bool Projectile::IsStar() const
 	return mProjectileType == ProjectileType::PROJECTILE_STAR || mProjectileType == ProjectileType::PROJECTILE_BIG_STAR;
 }
 
+bool Projectile::IsGloomSpore() const
+{
+	return mProjectileType == ProjectileType::PROJECTILE_PUFF && mMotionType == ProjectileMotion::MOTION_FAN;
+}
+
 bool Projectile::CantHitHighGround()
 {
 	if (mMotionType == ProjectileMotion::MOTION_BACKWARDS || mMotionType == ProjectileMotion::MOTION_HOMING)
@@ -514,8 +522,7 @@ void Projectile::CheckForHighGround()
 		}
 	}
 
-	// 忧郁菇的八向孢子沿直线跨行，不因屋顶坡度造成的影子高度差而提前消失。
-	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && mMotionType != ProjectileMotion::MOTION_FAN && aShadowDelta < 0.0f)
+	if (mProjectileType == ProjectileType::PROJECTILE_PUFF && !IsGloomSpore() && aShadowDelta < 0.0f)
 	{
 		DoImpact(nullptr);
 		return;
@@ -899,12 +906,16 @@ void Projectile::UpdateNormalMotion()
 			mRow = mBoard->PixelToGridYKeepOnBoard(mPosX, mPosY);
 		}
 	}
-	else if (mMotionType == ProjectileMotion::MOTION_FAN && mProjectileType == ProjectileType::PROJECTILE_PUFF)
+	else if (IsGloomSpore())
 	{
 		// 上喷口出生时就可能在上一行。按当前中心直接换行，水平孢子保持原行。
+		const float aPreviousX = mPosX;
 		mPosX += mVelX;
 		mPosY += mVelY;
 		mShadowY += mVelY;
+		// 屏幕上的纵向移动不改变离地高度。屋顶坡度才会改变孢子与屋面的距离。
+		if (mBoard->StageHasRoof() && mVelX != 0.0f)
+			mShadowY += Board::GetRoofSlopeOffset(mPosX + PUFF_CENTER) - Board::GetRoofSlopeOffset(aPreviousX + PUFF_CENTER);
 		if (mVelY != 0.0f)
 			mRow = mBoard->PixelToGridYKeepOnBoard(mPosX + PUFF_CENTER, mPosY + PUFF_CENTER);
 		mX = static_cast<int>(mPosX);
@@ -976,7 +987,8 @@ void Projectile::UpdateNormalMotion()
 	}
 
 	CheckForCollision();
-	CheckForHighGround();
+	if (!mDead)
+		CheckForHighGround();
 }
 
 void Projectile::UpdateMotion()
@@ -1002,10 +1014,11 @@ void Projectile::UpdateMotion()
 		UpdateNormalMotion();
 	}
 
-	float aSlopeHeightChange = mBoard->GetPosYBasedOnRow(mPosX, aOldRow) - aOldY;
-	if (mProjectileType == ProjectileType::PROJECTILE_COBBIG || mMotionType == ProjectileMotion::MOTION_CATTAIL_LOB)
+	float aSlopeHeightChange = 0.0f;
+	// 八向孢子已在碰撞前补偿坡度，特殊投掷物自行设置落点高度。
+	if (!IsGloomSpore() && mProjectileType != ProjectileType::PROJECTILE_COBBIG && mMotionType != ProjectileMotion::MOTION_CATTAIL_LOB)
 	{
-		aSlopeHeightChange = 0.0f;  // These shots set their landing height when they start descending.
+		aSlopeHeightChange = mBoard->GetPosYBasedOnRow(mPosX, aOldRow) - aOldY;
 	}
 	if (mMotionType == ProjectileMotion::MOTION_FLOAT_OVER)
 	{

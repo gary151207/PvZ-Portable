@@ -568,6 +568,7 @@ static constexpr const uint32_t PORTABLE_FIELD_CACTUS_SPIKE_HITS = 103U;
 static constexpr const uint32_t PORTABLE_FIELD_CATTAIL_DAMAGE_BOOST = 104U;
 static constexpr const uint32_t PORTABLE_FIELD_MAGNET_HEALTH = 105U;
 static constexpr const uint32_t PORTABLE_FIELD_MAGNET_SHOT = 106U;
+static constexpr const uint32_t PORTABLE_FIELD_CATAPULT_VARIANT = 107U;
 
 template <typename T>
 static void ResetItemForRead(T& theItem)
@@ -1836,13 +1837,24 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 				c.SyncInt32(theZombie.mPeaBurstShots);
 				c.SyncInt32(theZombie.mPeaBurstDelay);
 			});
+			if (theZombie.mCatapultVariant != CatapultVariant::None)
+			{
+				AppendFieldWithSync(aOut, PORTABLE_FIELD_CATAPULT_VARIANT, [&](PortableSaveContext& c)
+				{
+					uint32_t aVariant = static_cast<uint32_t>(theZombie.mCatapultVariant);
+					c.SyncUInt32(aVariant);
+				});
+			}
 		},
 		[&](uint32_t aFieldId, const unsigned char* aData, size_t aSize, Zombie& theZombie)
 		{
 			switch (aFieldId)
 			{
 			case 1U: ReadGameObjectField(aData, aSize, theZombie); break;
-			case 2U: ReadPodTailField(aData, aSize, theZombie, &Zombie::mZombieType); break; // legacy
+			case 2U: // Legacy raw tail uses the variant byte as padding.
+				ReadPodTailField(aData, aSize, theZombie, &Zombie::mZombieType);
+				theZombie.mCatapultVariant = CatapultVariant::None;
+				break;
 			case PORTABLE_FIELD_TAIL: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ SyncZombieTailPortable(c, theZombie); }); break;
 			case PORTABLE_FIELD_EXTRA_FOLLOWERS: ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c)
 			{
@@ -1853,6 +1865,16 @@ static void SyncZombiesPortable(PortableSaveContext& theContext, Board* theBoard
 				c.SyncInt32(theZombie.mPeaBurstShots);
 				c.SyncInt32(theZombie.mPeaBurstDelay);
 			}); break;
+			case PORTABLE_FIELD_CATAPULT_VARIANT:
+			{
+				uint32_t aVariant = 0;
+				if (ApplyFieldWithSync(aData, aSize, [&](PortableSaveContext& c){ c.SyncUInt32(aVariant); }) &&
+					aVariant <= static_cast<uint32_t>(CatapultVariant::Blue))
+				{
+					theZombie.mCatapultVariant = static_cast<CatapultVariant>(aVariant);
+				}
+				break;
+			}
 			default: break;
 			}
 		});
@@ -2501,7 +2523,7 @@ static bool ReadChunkV4(uint32_t theChunkType, const unsigned char* theData, siz
 	return aApplied;
 }
 
-static void FixBoardAfterLoad(Board* theBoard)
+static void FixBoardAfterLoad(Board* theBoard, bool theLegacySave = false)
 {
 	{
 		Plant* aPlant = nullptr;
@@ -2524,6 +2546,8 @@ static void FixBoardAfterLoad(Board* theBoard)
 		{
 			aZombie->mApp = theBoard->mApp;
 			aZombie->mBoard = theBoard;
+			if (theLegacySave)
+				aZombie->mCatapultVariant = CatapultVariant::None;
 
 			switch (aZombie->mZombieType)
 			{
@@ -2581,18 +2605,9 @@ static void FixBoardAfterLoad(Board* theBoard)
 			}
 
 			case ZombieType::ZOMBIE_CATAPULT:
-			{
-				Reanimation* aBodyReanim = theBoard->mApp->ReanimationGet(aZombie->mBodyReanimID);
-				if (aBodyReanim)
-				{
-					int aDamageIndex = aZombie->GetBodyDamageIndex();
-					if (aDamageIndex >= 1)
-					{
-						aBodyReanim->SetImageOverride("Zombie_catapult_siding", IMAGE_REANIM_ZOMBIE_CATAPULT_SIDING_DAMAGE);
-					}
-				}
+				aZombie->UpdateCatapultBumper(aZombie->GetBodyDamageIndex() >= 1 ||
+					aZombie->mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING);
 				break;
-			}
 
 			case ZombieType::ZOMBIE_BOSS:
 			{
@@ -3176,7 +3191,7 @@ bool LawnLoadGame(Board* theBoard, const std::string& theFilePath)
 	}
 
 	TodTrace("Loaded save game (legacy)");
-	FixBoardAfterLoad(theBoard);
+	FixBoardAfterLoad(theBoard, true);
 	theBoard->mApp->mGameScene = GameScenes::SCENE_PLAYING;
 	return true;
 }

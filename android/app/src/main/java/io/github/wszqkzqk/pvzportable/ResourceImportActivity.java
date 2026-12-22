@@ -182,6 +182,7 @@ public class ResourceImportActivity extends AppCompatActivity {
                     }
                     zis.closeEntry();
                 }
+                BundledResources.markCurrentBundledVersion(getApplicationContext(), gameDir);
                 runOnUiThread(() -> {
                     Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
                     refreshStatus();
@@ -246,6 +247,7 @@ public class ResourceImportActivity extends AppCompatActivity {
                 }
 
                 copyDocumentTree(sourceDir, gameDir);
+                BundledResources.markCurrentBundledVersion(getApplicationContext(), gameDir);
 
                 runOnUiThread(() -> {
                     Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();

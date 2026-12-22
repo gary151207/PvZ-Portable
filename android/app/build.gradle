@@ -14,9 +14,104 @@ configurations.all {
 // Otherwise, Gradle will invoke CMake via externalNativeBuild.
 def prebuilt = project.hasProperty('usePrebuiltLibs') && project.usePrebuiltLibs.toBoolean()
 
+// Game resources are staged into generated assets so every APK ships with
+// main.pak + properties/ and the app can extract them on first launch.
+def repoRootDir = project.rootDir.parentFile
+def generatedAssetsDir = layout.buildDirectory.dir('generated/pvzAssets')
+
+def resolvePythonCommand = {
+    def override = project.findProperty('pvzPython')
+    if (override) {
+        return [override.toString()]
+    }
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        return ['py', '-3']
+    }
+    return ['python3']
+}
+
+tasks.register('bundleGameResources') {
+    group = 'build'
+    description = 'Packs res/main into main.pak and stages res/properties into APK assets'
+    inputs.dir(new File(repoRootDir, 'res/main'))
+    inputs.dir(new File(repoRootDir, 'res/properties'))
+    inputs.file(new File(repoRootDir, 'scripts/pak.py'))
+    outputs.dir(generatedAssetsDir)
+
+    doLast {
+        def outDir = generatedAssetsDir.get().asFile
+        if (outDir.exists()) {
+            outDir.deleteDir()
+        }
+        def propertiesOut = new File(outDir, 'properties')
+        outDir.mkdirs()
+        propertiesOut.mkdirs()
+
+        def pakOutput = new File(outDir, 'main.pak')
+        def command = resolvePythonCommand() + [
+            new File(repoRootDir, 'scripts/pak.py').absolutePath,
+            'pack',
+            '--source', new File(repoRootDir, 'res/main').absolutePath,
+            '--output', pakOutput.absolutePath,
+        ]
+        def pakProcess = new ProcessBuilder(command)
+            .directory(repoRootDir)
+            .inheritIO()
+            .start()
+        int exitCode = pakProcess.waitFor()
+        if (exitCode != 0) {
+            throw new GradleException("scripts/pak.py failed with exit code ${exitCode}")
+        }
+
+        project.copy {
+            from new File(repoRootDir, 'res/properties')
+            into propertiesOut
+        }
+
+        // Hash the packaged resources so the Android app can detect when the
+        // bundled resources changed and re-extract them on next launch.
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        def updateDigest = { File theFile, String theName ->
+            digest.update((theName + '\n').getBytes('UTF-8'))
+            theFile.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int read
+                while ((read = stream.read(buffer)) > 0) {
+                    digest.update(buffer, 0, read)
+                }
+            }
+        }
+        updateDigest(pakOutput, 'main.pak')
+        def propertyFiles = []
+        propertiesOut.eachFileRecurse { aFile ->
+            if (aFile.isFile()) {
+                propertyFiles.add(aFile)
+            }
+        }
+        propertyFiles.sort { it.absolutePath }.each { aFile ->
+            def relativePath = aFile.absolutePath.substring(propertiesOut.absolutePath.length() + 1)
+            updateDigest(aFile, 'properties/' + relativePath.replace('\\', '/'))
+        }
+        def version = digest.digest().encodeHex().toString()
+        new File(outDir, 'game_resources.version').text = version + '\n'
+    }
+}
+
+tasks.matching {
+    def taskName = it.name.toLowerCase()
+    taskName.contains('lint') || (taskName.startsWith('merge') && taskName.endsWith('assets'))
+}.configureEach {
+    dependsOn('bundleGameResources')
+}
+
 android {
     namespace 'io.github.wszqkzqk.pvzportable'
     compileSdk 36
+
+    // Local Windows builds may use a different NDK than AGP's default.
+    if (project.hasProperty('pvzNdkVersion')) {
+        ndkVersion = project.pvzNdkVersion.toString()
+    }
 
     defaultConfig {
         applicationId "io.github.wszqkzqk.pvzportable"
@@ -65,11 +160,16 @@ android {
                 'src/main/java',
                 "${project.rootDir}/../sdl2-src/android-project/app/src/main/java"
             ]
+            assets.srcDirs += [generatedAssetsDir.get().asFile]
         }
     }
 
     buildFeatures {
         prefab true
+    }
+
+    androidResources {
+        noCompress += ['pak']
     }
 
     packaging {

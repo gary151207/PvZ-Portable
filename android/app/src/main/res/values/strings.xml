@@ -25,4 +25,8 @@
     <string name="no_save_data">No save data found to export.</string>
     <string name="shortcut_manage_data">Manage Data</string>
     <string name="shortcut_manage_data_long">Manage Resources &amp; Saves</string>
+
+    <!-- ResourceSetupActivity -->
+    <string name="setup_checking">Checking game resources...</string>
+    <string name="setup_failed">Resource setup failed: %1$s</string>
 </resources>

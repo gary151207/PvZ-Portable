@@ -181,6 +181,10 @@ ReanimationParams gLawnReanimationArray[ReanimationType::NUM_REANIMS] = {
 	{ ReanimationType::REANIM_CREDITS_WEARETHEUNDEAD,               "reanim/Credits_WeAreTheUndead.reanim",            1 },
 	{ ReanimationType::REANIM_CREDITS_DISCOLIGHTS,                  "reanim/Credits_DiscoLights.reanim",               1 },
 	{ ReanimationType::REANIM_FLAG,                                 "reanim/Zombie_FlagPole.reanim",                   0 },
+	{ ReanimationType::REANIM_BOSS_SILVER_SUNFLOWER_CROWN,           "reanim/Zombie_boss_silver_sunflower_crown.reanim", 0 },
+	{ ReanimationType::REANIM_ELECTRIC_STARFRUIT,                    "reanim/Electric_Starfruit.reanim",                0 },
+	{ ReanimationType::REANIM_ELECTRIC_STARFRUIT_ANIMATED,           "reanim/Electric_Starfruit_animated.reanim",       0 },
+	{ ReanimationType::REANIM_ELECTRIC_STARFRUIT_WITH_MOUTH,        "reanim/Electric_Starfruit_with_mouth.reanim",     0 },
 };
 
 ReanimatorTransform::ReanimatorTransform() :

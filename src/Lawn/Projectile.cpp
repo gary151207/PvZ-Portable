@@ -35,6 +35,7 @@
 #include "../Sexy.TodLib/Reanimator.h"
 #include "../Sexy.TodLib/Attachment.h"
 #include "../Sexy.TodLib/EffectSystem.h"
+#include "../Sexy.TodLib/FilterEffect.h"
 #include "Widget/AchievementsScreen.h"
 
 //+Gaga: 冻结冰锥命中后把僵尸冻成冰块的概率（百分比）
@@ -78,7 +79,8 @@ ProjectileDefinition gProjectileDefinition[] = {
 	{ ProjectileType::PROJECTILE_CACTUS_SPIKE_WHITE, 0, 30 },
 	{ ProjectileType::PROJECTILE_BIG_STAR,      0,  40  },
 	{ ProjectileType::PROJECTILE_MAGNET_ITEM,   0,   0  },
-	{ ProjectileType::PROJECTILE_BIG_CABBAGE,   0, 120  }
+	{ ProjectileType::PROJECTILE_BIG_CABBAGE,   0, 120  },
+	{ ProjectileType::PROJECTILE_ELECTRIC_STAR, 0,  10  }
 };
 
 Projectile::Projectile()
@@ -130,6 +132,10 @@ void Projectile::ProjectileInitialize(int theX, int theY, int theRenderOrder, in
 
 	switch (mProjectileType)
 	{
+	case PROJECTILE_ELECTRIC_STAR:
+		mWidth = IMAGE_PROJECTILE_STAR->GetCelWidth();
+		mHeight = IMAGE_PROJECTILE_STAR->GetCelHeight();
+		break;
 	case PROJECTILE_MAGNET_ITEM:
 		mRotationSpeed = 0.12f;
 		mDamageRangeFlags = (1U << DAMAGES_GROUND) | (1U << DAMAGES_FLYING);
@@ -234,33 +240,73 @@ void Projectile::SpawnStarFragments(ZombieID theHitZombieID)
 	}
 }
 
+static bool ZombiePeaCanHitPlant(Plant* thePlant)
+{
+	if (!thePlant || thePlant->NotOnGround())
+		return false;
+
+	switch (thePlant->mSeedType)
+	{
+	case SEED_PUFFSHROOM:
+	case SEED_SUNSHROOM:
+	case SEED_POTATOMINE:
+	case SEED_SPIKEWEED:
+	case SEED_SPIKEROCK:
+	case SEED_LILYPAD:
+	case SEED_FLOWERPOT:
+		return false;
+	default:
+		return true;
+	}
+}
+
 Plant* Projectile::FindCollisionTargetPlant()
 {
 	Rect aProjectileRect = GetProjectileRect();
+	const bool aZombiePea = mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA;
+	const bool aRoofPea = aZombiePea && mBoard->StageHasRoof();
+	const bool aRoofFan = aRoofPea && mMotionType == ProjectileMotion::MOTION_FAN;
+	if (aRoofPea)
+	{
+		aProjectileRect.mX = static_cast<int>(mPosX) - 15;
+		aProjectileRect.mY = static_cast<int>(mPosY + mPosZ);
+		aProjectileRect.mHeight = IMAGE_PROJECTILEPEA->GetCelHeight();
+	}
+
+	const auto aRoofPeaHitsPlant = [&aProjectileRect](Plant* thePlant)
+	{
+		return GetRectOverlap(aProjectileRect, thePlant->GetPlantRect()) > 8 &&
+			thePlant->GetRoofPeaTargetRect().Intersects(aProjectileRect);
+	};
 
 	Plant* aPlant = nullptr;
 	while (mBoard->IteratePlants(aPlant))
 	{
-		if (aPlant->mRow != mRow)
+		if (aPlant->mRow != mRow && !aRoofFan)
 			continue;
 
-		if (mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
+		if (aZombiePea && !ZombiePeaCanHitPlant(aPlant))
+			continue;
+
+		if (aRoofPea)
 		{
-			if (aPlant->mSeedType == SeedType::SEED_PUFFSHROOM ||
-				aPlant->mSeedType == SeedType::SEED_SUNSHROOM ||
-				aPlant->mSeedType == SeedType::SEED_POTATOMINE ||
-				aPlant->mSeedType == SeedType::SEED_SPIKEWEED ||
-				aPlant->mSeedType == SeedType::SEED_SPIKEROCK ||
-				aPlant->mSeedType == SeedType::SEED_LILYPAD)  // 僵尸豌豆不能击中低矮植物
+			if (!aRoofPeaHitsPlant(aPlant))
 				continue;
+
+			Plant* aPumpkin = mBoard->GetPumpkinAt(aPlant->mPlantCol, aPlant->mRow);
+			if (aPumpkin && aPumpkin != aPlant && aRoofPeaHitsPlant(aPumpkin))
+				return aPumpkin;
+			return aPlant;
 		}
 
 		Rect aPlantRect = aPlant->GetPlantRect();
 		if (GetRectOverlap(aProjectileRect, aPlantRect) > 8)
 		{
-			if (mProjectileType == ProjectileType::PROJECTILE_ZOMBIE_PEA)
+			if (aZombiePea)
 			{
-				return mBoard->GetTopPlantAt(aPlant->mPlantCol, aPlant->mRow, PlantPriority::TOPPLANT_EATING_ORDER);
+				Plant* aTarget = mBoard->GetTopPlantAt(aPlant->mPlantCol, aPlant->mRow, PlantPriority::TOPPLANT_EATING_ORDER);
+				if (ZombiePeaCanHitPlant(aTarget))
+					return aTarget;
 			}
 			else
 			{
@@ -1252,11 +1298,108 @@ void Projectile::DoImpact(Zombie* theZombie)
 	Die();
 }
 
+void Projectile::UpdateElectricStar()
+{
+	constexpr float aRadialSpeed = 2.4f;
+	constexpr float aLightningRadius = 1.5f * 80.0f;
+
+	// Advance by the difference between two points on the expanding spiral.
+	const float aPreviousRadius = aRadialSpeed * (mProjectileAge - 1);
+	const float aRadius = aPreviousRadius + aRadialSpeed;
+	const float aPreviousAngle = mRotation;
+	mRotation += mRotationSpeed;
+	mPosX += aRadius * std::cos(mRotation) - aPreviousRadius * std::cos(aPreviousAngle);
+	mPosY += aRadius * std::sin(mRotation) - aPreviousRadius * std::sin(aPreviousAngle);
+	mX = static_cast<int>(mPosX);
+	mY = static_cast<int>(mPosY);
+	const float aCenterX = mPosX + mWidth * 0.5f;
+	const float aCenterY = mPosY + mHeight * 0.5f;
+	mRow = mBoard->PixelToGridYKeepOnBoard(aCenterX, aCenterY);
+	mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0);
+	// Let the full rotating sprite clear the screen before removing it.
+	const float aSpriteRadius = std::hypot(mWidth * 0.5f, mHeight * 0.5f);
+	if (aCenterX - aSpriteRadius >= WIDE_BOARD_WIDTH || aCenterX + aSpriteRadius <= 0 ||
+		aCenterY - aSpriteRadius >= BOARD_HEIGHT || aCenterY + aSpriteRadius <= 0)
+	{
+		Die();
+		return;
+	}
+
+	const bool aPulse = mProjectileAge % ELECTRIC_STAR_LIGHTNING_INTERVAL == 0;
+	if (aPulse)
+		mBoard->mElectricStarLightningTargets.erase(this);
+	const Rect aProjectileRect(mX, mY, mWidth, mHeight);
+	int aHitCount = 0;
+	Zombie* aZombie = nullptr;
+	while (mBoard->IterateZombies(aZombie))
+	{
+		if (aZombie->IsDeadOrDying() || !aZombie->EffectedByDamage(mDamageRangeFlags))
+			continue;
+
+		const Rect aZombieRect = aZombie->GetZombieRect();
+		const auto aDamageFlags = GetDamageFlags(aZombie);
+		if (aProjectileRect.Intersects(aZombieRect))
+			aZombie->TakeDamage(GetDamage(), aDamageFlags);
+		if (!aPulse || aHitCount == ELECTRIC_STAR_MAX_TARGETS || aZombie->IsDeadOrDying())
+			continue;
+
+		const float aDeltaX = std::clamp(aCenterX, float(aZombieRect.mX), float(aZombieRect.mX + aZombieRect.mWidth)) - aCenterX;
+		const float aDeltaY = std::clamp(aCenterY, float(aZombieRect.mY), float(aZombieRect.mY + aZombieRect.mHeight)) - aCenterY;
+		if (aDeltaX * aDeltaX + aDeltaY * aDeltaY <= aLightningRadius * aLightningRadius)
+		{
+			mBoard->mElectricStarLightningTargets[this].push_back(mBoard->ZombieGetID(aZombie));
+			++aHitCount;
+			aZombie->TakeDamage(GetDamage(), aDamageFlags);
+		}
+	}
+}
+
+void Projectile::DrawElectricStar(Graphics* g)
+{
+	Image* aImage = FilterEffectGetImage(IMAGE_PROJECTILE_STAR, FILTER_EFFECT_WHITE);
+	const int aWidth = aImage->GetCelWidth();
+	const int aHeight = aImage->GetCelHeight();
+	SexyTransform2D aTransform;
+	TodScaleRotateTransformMatrix(aTransform, mPosX + aWidth * 0.5f + mBoard->mX,
+		mPosY + aHeight * 0.5f + mBoard->mY, mRotation, 1.0f, 1.0f);
+	TodBltMatrix(g, aImage, aTransform, g->mClipRect, Color(64, 174, 255),
+		g->mDrawMode, Rect(0, 0, aWidth, aHeight));
+
+	if (mProjectileAge % ELECTRIC_STAR_LIGHTNING_INTERVAL >= 6)
+		return;
+	auto aTargets = mBoard->mElectricStarLightningTargets.find(this);
+	if (aTargets == mBoard->mElectricStarLightningTargets.end())
+		return;
+
+	Graphics aLightningGraphics(*g);
+	aLightningGraphics.SetColor(Color(114, 222, 255));
+	const int aStartX = mWidth / 2;
+	const int aStartY = mHeight / 2;
+	for (ZombieID aTarget : aTargets->second)
+	{
+		Zombie* aZombie = mBoard->ZombieTryToGet(aTarget);
+		if (!aZombie || aZombie->mDead)
+			continue;
+		const Rect aRect = aZombie->GetZombieRect();
+		const int aEndX = std::clamp(mX + aStartX, aRect.mX, aRect.mX + aRect.mWidth) - mX;
+		const int aEndY = std::clamp(mY + aStartY, aRect.mY, aRect.mY + aRect.mHeight) - mY;
+		const int aMidX = (aStartX + aEndX) / 2 + (aEndY - aStartY) / 9;
+		const int aMidY = (aStartY + aEndY) / 2 - (aEndX - aStartX) / 9;
+		aLightningGraphics.DrawLineAA(aStartX, aStartY, aMidX, aMidY);
+		aLightningGraphics.DrawLineAA(aMidX, aMidY, aEndX, aEndY);
+	}
+}
+
 void Projectile::Update()
 {
 	mProjectileAge++;
 	if (mApp->mGameScene != GameScenes::SCENE_PLAYING && !mBoard->mCutScene->ShouldRunUpsellBoard())
 		return;
+	if (mProjectileType == PROJECTILE_ELECTRIC_STAR)
+	{
+		UpdateElectricStar();
+		return;
+	}
 
 	int aTime = 20;
 	if (mProjectileType == ProjectileType::PROJECTILE_PEA || 
@@ -1291,6 +1434,11 @@ void Projectile::Update()
 
 void Projectile::Draw(Graphics* g)
 {
+	if (mProjectileType == PROJECTILE_ELECTRIC_STAR)
+	{
+		DrawElectricStar(g);
+		return;
+	}
 	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
 
 	if (mProjectileType == PROJECTILE_MAGNET_ITEM)
@@ -1417,6 +1565,8 @@ void Projectile::Draw(Graphics* g)
 
 void Projectile::DrawShadow(Graphics* g)
 {
+	if (mProjectileType == PROJECTILE_ELECTRIC_STAR)
+		return;
 	int aCelCol = 0;
 	float aScale = 1.0f;
 	float aStretch = 1.0f;

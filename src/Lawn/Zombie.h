@@ -424,6 +424,8 @@ public:
     void                            ApplyBossSmokeParticles(bool theEnable);
     void                            UpdateZombiquarium();
     bool                            ZombiquariumFindClosestBrain();
+    void                            SetupGatlingHead();
+    void                            UpdateOliveGatlingAppearance();
     void                            UpdateZombieGatlingHead();
     void                            UpdateZombieSquashHead();
     bool                            IsTanglekelpTarget();

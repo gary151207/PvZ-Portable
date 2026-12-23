@@ -38,6 +38,7 @@
 #include "../Sexy.TodLib/TodDebug.h"
 #include "../Sexy.TodLib/Attachment.h"
 #include "../Sexy.TodLib/Reanimator.h"
+#include "../Sexy.TodLib/ReanimAtlas.h"
 #include "../Sexy.TodLib/TodParticle.h"
 #include "../Sexy.TodLib/EffectSystem.h"
 #include "../Sexy.TodLib/TodStringFile.h"
@@ -63,6 +64,7 @@ static const float POTATO_MINE_IDLE_ANIM_RATE = 12.0f;
 static const int SNOWPEA_ICE_SPIKE_CHANCE_PERCENT = 15;
 static const int CACTUS_WHITE_SPIKE_CHANCE_PERCENT = 15;
 static const int STARFRUIT_BIG_STAR_CHANCE_PERCENT = 15;
+static constexpr int STARFRUIT_SHOOTING_TICKS = 40;
 static constexpr int CABBAGEPULT_BIG_CABBAGE_CHANCE_PERCENT = 20;
 static constexpr int MELONPULT_SLICE_CHANCE_PERCENT = 20;
 static constexpr float KERNELPULT_VOLLEY_SPREAD_X = 16.0f;
@@ -183,7 +185,8 @@ PlantDefinition gPlantDefs[SeedType::NUM_SEED_TYPES] = {
     { SeedType::SEED_EXPLODE_O_NUT,     nullptr, ReanimationType::REANIM_WALLNUT,       2,  0,      3000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "EXPLODE_O_NUT" },
     { SeedType::SEED_GIANT_WALLNUT,     nullptr, ReanimationType::REANIM_WALLNUT,       2,  0,      3000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "GIANT_WALLNUT" },
     { SeedType::SEED_SPROUT,            nullptr, ReanimationType::REANIM_ZENGARDEN_SPROUT,          33, 0,      3000,   PlantSubClass::SUBCLASS_NORMAL,     0,      "SPROUT" },
-    { SeedType::SEED_LEFTPEATER,        nullptr, ReanimationType::REANIM_REPEATER,      5,  200,    750,    PlantSubClass::SUBCLASS_SHOOTER,    150,    "REPEATER" }
+    { SeedType::SEED_LEFTPEATER,        nullptr, ReanimationType::REANIM_REPEATER,      5,  200,    750,    PlantSubClass::SUBCLASS_SHOOTER,    150,    "REPEATER" },
+    { SeedType::SEED_ELECTRIC_STARFRUIT, nullptr, ReanimationType::REANIM_ELECTRIC_STARFRUIT_WITH_MOUTH, 30, 300, 5000, PlantSubClass::SUBCLASS_SHOOTER, 300, "ELECTRIC_STARFRUIT" }
 };
 
 Plant::Plant()
@@ -283,7 +286,9 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
 
     if (mLaunchRate > 0)
     {
-        if (MakesSun())
+        if (mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT)
+            mLaunchCounter = mLaunchRate - (STARFRUIT_SHOOTING_TICKS - 1);
+        else if (MakesSun())
             mLaunchCounter = RandRangeInt(300, mLaunchRate / 2);
         else
             mLaunchCounter = RandRangeInt(0, mLaunchRate);
@@ -1010,10 +1015,10 @@ bool Plant::FindStarFruitTarget()
 
 void Plant::LaunchStarFruit()
 {
-    if (FindStarFruitTarget())
+    if (mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT || FindStarFruitTarget())
     {
         PlayBodyReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 28.0f);
-        mShootingCounter = 40;
+        mShootingCounter = STARFRUIT_SHOOTING_TICKS;
     }
 }
 
@@ -1030,6 +1035,22 @@ void Plant::StarFruitFire()
         Projectile* aProjectile = mBoard->AddProjectile(mX + 25, mY + 25, mRenderOrder - 1, mRow, aProjectileType);
         aProjectile->mDamageRangeFlags = aDamageRangeFlags;
         aProjectile->SetStarDirection(i);
+    }
+}
+
+void Plant::ElectricStarfruitFire()
+{
+    mApp->PlayFoley(FoleyType::FOLEY_THROW);
+    const float aAngularSpeed = Sexy::Rand(2) == 0 ? 0.037f : -0.037f;
+    const auto aDamageRange = GetDamageRangeFlags(PlantWeapon::WEAPON_PRIMARY);
+    const int aShotX = mX + 28;
+    const int aShotY = mY + 33 + PlantDrawHeightOffset(mBoard, this, mSeedType, mPlantCol, mRow);
+    for (int i = 0; i < Projectile::STAR_DIRECTION_COUNT && mBoard->mProjectiles.mSize < mBoard->mProjectiles.mMaxSize; i++)
+    {
+        Projectile* aStar = mBoard->AddProjectile(aShotX, aShotY, mRenderOrder - 1, mRow, ProjectileType::PROJECTILE_ELECTRIC_STAR);
+        aStar->mDamageRangeFlags = aDamageRange;
+        aStar->mRotation = i * (2.0f * PI / Projectile::STAR_DIRECTION_COUNT);
+        aStar->mRotationSpeed = aAngularSpeed;
     }
 }
 
@@ -1112,6 +1133,12 @@ void Plant::GloomShroomSporeFire()
 
 void Plant::ResetLaunchCounter()
 {
+    if (mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT)
+    {
+        mLaunchCounter = mLaunchRate;
+        return;
+    }
+
     if (mSeedType == SeedType::SEED_CATTAIL)
     {
         mLaunchCounter = CATTAIL_LAUNCH_RATE_TICKS;
@@ -1136,7 +1163,7 @@ void Plant::UpdateShooter()
         {
             LaunchThreepeater();
         }
-        else if (mSeedType == SeedType::SEED_STARFRUIT)
+        else if (mSeedType == SeedType::SEED_STARFRUIT || mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT)
         {
             LaunchStarFruit();
         }
@@ -3027,6 +3054,8 @@ bool Plant::IsPartOfUpgradableTo(SeedType theUpgradedType)
 
 bool Plant::IsUpgradableTo(SeedType theUpgradedType)
 {
+    if (theUpgradedType == SeedType::SEED_ELECTRIC_STARFRUIT && mSeedType == SeedType::SEED_STARFRUIT)
+        return true;
     if (theUpgradedType == SeedType::SEED_GATLINGPEA && mSeedType == SeedType::SEED_REPEATER)
     {
         return true;
@@ -4119,7 +4148,7 @@ float PlantDrawHeightOffset(Board* theBoard, Plant* thePlant, SeedType theSeedTy
     {
         aHeightOffset += 25.0f;
     }
-    else if (theSeedType == SeedType::SEED_STARFRUIT)
+    else if (theSeedType == SeedType::SEED_STARFRUIT || theSeedType == SeedType::SEED_ELECTRIC_STARFRUIT)
     {
         aHeightOffset += 10.0f;
     }
@@ -5015,6 +5044,11 @@ Projectile* Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlan
         StarFruitFire();
         return nullptr;
     }
+    if (mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT)
+    {
+        ElectricStarfruitFire();
+        return nullptr;
+    }
 
     ProjectileType aProjectileType;
     switch (mSeedType)
@@ -5813,6 +5847,8 @@ int Plant::StackPlantSlotFromOffsetX(int theOffsetX)
 
 bool Plant::IsUpgrade(SeedType theSeedtype)
 {
+    if (theSeedtype == SeedType::SEED_ELECTRIC_STARFRUIT)
+        return true;
     return 
         theSeedtype == SeedType::SEED_GATLINGPEA || 
         theSeedtype == SeedType::SEED_WINTERMELON || 
@@ -5844,6 +5880,55 @@ Rect Plant::GetPlantRect()
         aRect = Rect(mX + 10, mY, mWidth - 20, mHeight);
     }
 
+    return aRect;
+}
+
+Rect Plant::GetRoofPeaTargetRect()
+{
+    Rect aRect = GetPlantRect();
+    float aTop = 0.0f, aBottom = 0.0f;
+    bool aFoundImage = false;
+    // Use the visible body and attached heads. Their transforms include the pot and planting offsets.
+    for (ReanimationID anID : {mBodyReanimID, mHeadReanimID, mHeadReanimID2, mHeadReanimID3})
+    {
+        Reanimation* aReanim = mApp->ReanimationTryToGet(anID);
+        if (!aReanim || aReanim->mDead)
+            continue;
+
+        for (int i = 0; i < aReanim->mDefinition->mTracks.count; ++i)
+        {
+            const auto& aTrack = aReanim->mTrackInstances[i];
+            if (aTrack.mRenderGroup != RENDER_GROUP_NORMAL &&
+                !(mSeedType == SEED_PUMPKINSHELL && aTrack.mRenderGroup == 1))
+                continue;
+
+            ReanimatorTransform aFrame;
+            aReanim->GetCurrentTransform(i, &aFrame);
+            Image* aImage = aTrack.mImageOverride ? aTrack.mImageOverride : aFrame.mImage;
+            if (aFrame.mFrame < 0 || !aImage || aImage == IMAGE_BLANK)
+                continue;
+
+            auto* anAtlas = aReanim->mDefinition->mReanimAtlas;
+            const auto* aCel = anAtlas ? anAtlas->GetEncodedReanimAtlas(aImage) : nullptr;
+            if (!aCel && reinterpret_cast<uintptr_t>(aImage) <= 1000)
+                continue;
+            const float aWidth = aCel ? aCel->mWidth : aImage->GetCelWidth();
+            const float aHeight = aCel ? aCel->mHeight : aImage->GetCelHeight();
+            SexyTransform2D aMatrix;
+            aReanim->GetTrackMatrix(i, aMatrix);
+            const float aHalfHeight = (std::abs(aMatrix.m10) * aWidth + std::abs(aMatrix.m11) * aHeight) * 0.5f;
+            const float aCenterY = mY + aMatrix.m12;
+            aTop = aFoundImage ? std::min(aTop, aCenterY - aHalfHeight) : aCenterY - aHalfHeight;
+            aBottom = aFoundImage ? std::max(aBottom, aCenterY + aHalfHeight) : aCenterY + aHalfHeight;
+            aFoundImage = true;
+        }
+    }
+
+    if (aFoundImage)
+    {
+        aRect.mY = static_cast<int>(std::floor(aTop));
+        aRect.mHeight = static_cast<int>(std::ceil(aBottom)) - aRect.mY;
+    }
     return aRect;
 }
 

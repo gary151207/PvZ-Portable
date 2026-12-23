@@ -1208,6 +1208,21 @@ void Coin::Collect()
 
     if (IsLevelAward())
     {
+        if (mBoard && mApp->IsAdventureMode() && mBoard->mLevel == FINAL_LEVEL &&
+            mType == CoinType::COIN_AWARD_SILVER_SUNFLOWER && !mBoard->IsBossSecondPhase())
+        {
+            if (mBoard->StartBossSecondPhase())
+            {
+                mApp->AddTodParticle(mPosX + 30.0f, mPosY + 30.0f, mRenderOrder + 1, ParticleEffect::PARTICLE_STARBURST);
+                Die();
+            }
+            else
+            {
+                mIsBeingCollected = false;
+            }
+            return;
+        }
+
         if (aIsEndlessAward)
         {
             if (mType == CoinType::COIN_AWARD_BAG_DIAMOND)
@@ -1272,6 +1287,8 @@ void Coin::Collect()
 
         TOD_ASSERT(mBoard);
 
+        if (mType == CoinType::COIN_AWARD_SILVER_SUNFLOWER && mBoard->IsBossSecondPhase())
+            mApp->mBoardResult = BoardResult::BOARDRESULT_WON;
         mBoard->FadeOutLevel();
         AttachmentDetachCrossFadeParticleType(mAttachmentID, ParticleEffect::PARTICLE_SEED_PACKET, nullptr);
         AttachmentDetachCrossFadeParticleType(mAttachmentID, ParticleEffect::PARTICLE_AWARD_PICKUP_ARROW, nullptr);

@@ -121,6 +121,10 @@ public:
     bool                    PeaAboutToHitTorchwood();
 
 private:
+    static constexpr int    ELECTRIC_STAR_LIGHTNING_INTERVAL = 30;
+    static constexpr int    ELECTRIC_STAR_MAX_TARGETS = 5;
+    void                    UpdateElectricStar();
+    void                    DrawElectricStar(Graphics* g);
     bool                    IsGloomSpore() const;
     Zombie*                 FindMagnetTarget();
     bool                    IsStar() const;

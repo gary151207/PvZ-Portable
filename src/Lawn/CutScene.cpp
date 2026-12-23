@@ -424,7 +424,16 @@ void CutScene::PreloadResources()
 	{
 		ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_HAMMER, true);
 	}
-	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS)
+	const bool aAdventureFinale = mApp->IsAdventureMode() && mBoard->mLevel == FINAL_LEVEL;
+	if (aAdventureFinale)
+	{
+		ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_BOSS_SILVER_SUNFLOWER_CROWN, true);
+		Plant::PreloadPlantResources(SeedType::SEED_ELECTRIC_STARFRUIT);
+		Plant::PreloadPlantResources(SeedType::SEED_WINTERMELON);
+		Plant::PreloadPlantResources(SeedType::SEED_PUMPKINSHELL);
+		Zombie::PreloadZombieResources(ZombieType::ZOMBIE_DANCER);
+	}
+	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS || aAdventureFinale)
 	{
 		ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_RAIN_CIRCLE, true);
 		ReanimatorEnsureDefinitionLoaded(ReanimationType::REANIM_RAIN_SPLASH, true);

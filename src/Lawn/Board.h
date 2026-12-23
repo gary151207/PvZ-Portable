@@ -171,6 +171,7 @@ public:
 	Challenge*						mChallenge;
 	// Keep dynamic state outside the region copied by the legacy save loader.
 	std::unordered_map<const Projectile*, std::vector<ZombieID>> mCactusSpikeHits;
+	std::unordered_map<const Projectile*, std::vector<ZombieID>> mElectricStarLightningTargets;
 	bool							mPaused;
 	GridSquareType					mGridSquareType[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
 	int32_t							mGridCelLook[MAX_GRID_SIZE_X][MAX_GRID_SIZE_Y];
@@ -226,6 +227,7 @@ public:
 	AdviceType						mHelpIndex;
 	bool							mFinalBossKilled;
 	bool							mShowShovel;
+	bool							mBossSecondPhase;
 	int32_t							mCoinBankFadeCount;
 	DebugTextMode					mDebugTextMode;
 	bool							mLevelComplete;
@@ -487,6 +489,8 @@ public:
 	void							DrawHouseDoorTop(Graphics* g);
 	void							DrawHouseDoorBottom(Graphics* g);
 	Zombie*							GetBossZombie();
+	bool							IsBossSecondPhase() const { return mBossSecondPhase; }
+	bool							StartBossSecondPhase();
 	bool							HasConveyorBeltSeedBank();
 	/*inline*/ bool					StageHasRoof();
 	void							SpawnZombiesFromPool();

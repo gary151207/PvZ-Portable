@@ -27,6 +27,7 @@
 #include "GridItem.h"
 #include "LawnMower.h"
 #include "Challenge.h"
+#include "SeedPacket.h"
 #include "Projectile.h"
 #include "../LawnApp.h"
 #include "../Resources.h"
@@ -36,8 +37,10 @@
 #include "../Sexy.TodLib/TodDebug.h"
 #include "../Sexy.TodLib/TodCommon.h"
 #include "../Sexy.TodLib/Definition.h"
+#include "../Sexy.TodLib/FilterEffect.h"
 #include "../Sexy.TodLib/Reanimator.h"
 #include "../Sexy.TodLib/Attachment.h"
+#include "../Sexy.TodLib/EffectSystem.h"
 #include "../Sexy.TodLib/TodParticle.h"
 
 #include <climits>
@@ -99,6 +102,7 @@ ZombieDefinition gZombieDefs[NUM_ZOMBIE_TYPES] = {
     { ZOMBIE_SQUASH_HEAD,       REANIM_ZOMBIE,              3,      99,     10,     2000,   "ZOMBIE" },
     { ZOMBIE_TALLNUT_HEAD,      REANIM_ZOMBIE,              4,      99,     10,     2000,   "ZOMBIE" },
     { ZOMBIE_REDEYE_GARGANTUAR, REANIM_GARGANTUAR,          10,     48,     15,     6000,   "REDEYED_GARGANTUAR" },
+    { ZOMBIE_OLIVE_GATLING,     REANIM_ZOMBIE_FOOTBALL,     3,      99,     10,     2000,   "OLIVE_GATLING_ZOMBIE" },
 };
 
 static ZombieType gBossZombieList[] = {
@@ -681,7 +685,7 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
         mZombieRect = Rect(700, 80, 90, 430);
         mZombieAttackRect = Rect(0, 0, 0, 0);
         aRenderLayer = RenderLayer::RENDER_LAYER_TOP;
-        mBodyHealth = mApp->IsAdventureMode() ? 40000 : 60000;
+        mBodyHealth = mBoard && mBoard->IsBossSecondPhase() ? 80000 : (mApp->IsAdventureMode() ? 40000 : 60000);
         if (IsOnBoard())
         {
             PlayZombieReanim("anim_enter", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 12.0f);
@@ -791,26 +795,15 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     }
 
     case ZombieType::ZOMBIE_GATLING_HEAD:
+    case ZombieType::ZOMBIE_OLIVE_GATLING:
     {
-        LoadPlainZombieReanim();
-        ReanimShowPrefix("anim_hair", RENDER_GROUP_HIDDEN);
-        ReanimShowPrefix("anim_head2", RENDER_GROUP_HIDDEN);
-
-        Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
-        if (IsOnBoard())
+        if (theType == ZombieType::ZOMBIE_GATLING_HEAD)
         {
-            aBodyReanim->SetFramesForLayer("anim_walk2");
+            LoadPlainZombieReanim();
+            if (IsOnBoard())
+                mApp->ReanimationGet(mBodyReanimID)->SetFramesForLayer("anim_walk2");
         }
-
-        ReanimatorTrackInstance* aTrackInstance = aBodyReanim->GetTrackInstanceByName("anim_head1");
-        aTrackInstance->mImageOverride = IMAGE_BLANK;
-        Reanimation* aHeadReanim = mApp->AddReanimation(0.0f, 0.0f, 0, ReanimationType::REANIM_GATLINGPEA);
-        aHeadReanim->PlayReanim("anim_head_idle", ReanimLoopType::REANIM_LOOP, 0, 15.0f);
-        mSpecialHeadReanimID = mApp->ReanimationGetID(aHeadReanim);
-        AttachEffect* aAttachEffect = AttachReanim(aTrackInstance->mAttachmentID, aHeadReanim, 0.0f, 0.0f);
-        aBodyReanim->mFrameBasePose = 0;
-        TodScaleRotateTransformMatrix(aAttachEffect->mOffset, 65.0f, -5.0f, 0.2f, -1.0f, 1.0f);
-
+        SetupGatlingHead();
         mPhaseCounter = GATLINGPEA_LAUNCH_RATE_TICKS;
         mVariant = false;
         break;
@@ -2418,6 +2411,16 @@ void Zombie::UpdateZombieImp()
 // 与植物侧 Fire() 的出膛点算法一致；气球上的豌豆头需要额外扣掉飞行高度
 void Zombie::GetPeaHeadMuzzle(float& theOriginX, float& theOriginY, bool theUseAltitude)
 {
+    if (mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING)
+    {
+        Reanimation* aHead = mApp->ReanimationGet(mSpecialHeadReanimID);
+        SexyTransform2D aMuzzle;
+        aHead->GetTrackMatrix(aHead->FindTrackIndex("GatlingPea_mouth_overlay"), aMuzzle);
+        theOriginX = mX + aMuzzle.m02 - IMAGE_PROJECTILEPEA->GetCelWidth() * 0.5f;
+        theOriginY = mY + aMuzzle.m12 - IMAGE_PROJECTILEPEA->GetCelHeight() * 0.5f;
+        return;
+    }
+
     Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
     int aTrackIndex = aBodyReanim->FindTrackIndex("anim_head1");
     ReanimatorTransform aTransform;
@@ -2438,7 +2441,8 @@ Projectile* Zombie::FirePeaHeadShot(float theOriginX, float theOriginY, int theR
 #ifdef DO_FIX_BUGS
     if (mMindControlled)  // 魅惑修复
     {
-        aOriginX += 90.0f * mScaleZombie;
+        if (mZombieType != ZombieType::ZOMBIE_OLIVE_GATLING)
+            aOriginX += 90.0f * mScaleZombie;
         Projectile* aProjectile = mBoard->AddProjectile(aOriginX, theOriginY, mRenderOrder, theRow, ProjectileType::PROJECTILE_PEA);
         aProjectile->mDamageRangeFlags = 1;
         return aProjectile;
@@ -2622,6 +2626,66 @@ void Zombie::UpdateZombieJalapenoHead()
     }
 }
 
+void Zombie::SetupGatlingHead()
+{
+    Reanimation* aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
+    ReanimShowPrefix("anim_hair", RENDER_GROUP_HIDDEN);
+    ReanimShowPrefix("anim_head2", RENDER_GROUP_HIDDEN);
+
+    ReanimatorTrackInstance* aTrack = aBodyReanim->GetTrackInstanceByName("anim_head1");
+    aTrack->mImageOverride = IMAGE_BLANK;
+    if (!mHasHead)
+    {
+        if (mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING)
+            UpdateOliveGatlingAppearance();
+        return;
+    }
+
+    Reanimation* aHead = mApp->AddReanimation(0.0f, 0.0f, 0, ReanimationType::REANIM_GATLINGPEA);
+    aHead->PlayReanim("anim_head_idle", ReanimLoopType::REANIM_LOOP, 0, 15.0f);
+    mSpecialHeadReanimID = mApp->ReanimationGetID(aHead);
+    AttachEffect* aAttachment = AttachReanim(aTrack->mAttachmentID, aHead, 0.0f, 0.0f);
+    aBodyReanim->mFrameBasePose = 0;
+    if (mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING)
+        UpdateOliveGatlingAppearance();
+    else
+        TodScaleRotateTransformMatrix(aAttachment->mOffset, 65.0f, -5.0f, 0.2f, -1.0f, 1.0f);
+}
+
+void Zombie::UpdateOliveGatlingAppearance()
+{
+    Reanimation* aBody = mApp->ReanimationGet(mBodyReanimID);
+    aBody->mFilterEffect = FilterEffect::FILTER_EFFECT_RED_TO_OLIVE;
+    aBody->AssignRenderGroupToTrack("zombie_football_helmet", mHasHead ? RENDER_GROUP_NORMAL : RENDER_GROUP_HIDDEN);
+
+    Reanimation* aHead = mApp->ReanimationTryToGet(mSpecialHeadReanimID);
+    if (!mHasHead || !aHead)
+        return;
+
+    aHead->AssignRenderGroupToTrack("GatlingPea_helmet", RENDER_GROUP_HIDDEN);
+    const int aTrackIndex = aBody->FindTrackIndex("anim_head1");
+    const auto aAttachmentID = aBody->mTrackInstances[aTrackIndex].mAttachmentID;
+    Attachment* aAttachment = mApp->mEffectSystem->mAttachmentHolder->mAttachments.DataArrayTryToGet(
+        static_cast<unsigned int>(aAttachmentID));
+    if (!aAttachment)
+        return;
+
+    for (int i = 0; i < aAttachment->mNumEffects; ++i)
+    {
+        auto& anEffect = aAttachment->mEffectArray[i];
+        if (anEffect.mEffectType == EffectType::EFFECT_REANIM &&
+            anEffect.mEffectID == static_cast<unsigned int>(mSpecialHeadReanimID))
+        {
+            // Align the center of the Gatling head with the football head's base pose.
+            TodScaleRotateTransformMatrix(anEffect.mOffset, 90.0f, 0.0f, 0.0f, -1.0f, 1.0f);
+            break;
+        }
+    }
+    SexyTransform2D aMatrix;
+    aBody->GetAttachmentOverlayMatrix(aTrackIndex, aMatrix);
+    aAttachment->SetMatrix(aMatrix);
+}
+
 void Zombie::UpdateZombieGatlingHead()
 {
     if (!mHasHead)
@@ -2644,7 +2708,7 @@ void Zombie::UpdateZombieGatlingHead()
         FirePeaHeadShot(aOriginX, aOriginY, mRow);
 
         // +Gaga: 每一发都有 50% 概率再扇形散射四颗豌豆，与机枪射手共用概率与偏角
-        if (Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
+        if (mZombieType != ZombieType::ZOMBIE_OLIVE_GATLING && Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
         {
             FirePeaHeadFan(aOriginX, aOriginY, mRow);
         }
@@ -3602,6 +3666,8 @@ void Zombie::SetupReanimForLostHead()
     ReanimShowPrefix("anim_head", RENDER_GROUP_HIDDEN);
     ReanimShowPrefix("anim_hair", RENDER_GROUP_HIDDEN);
     ReanimShowPrefix("anim_tongue", RENDER_GROUP_HIDDEN);
+    if (mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING)
+        ReanimShowPrefix("zombie_football_helmet", RENDER_GROUP_HIDDEN);
 }
 
 // GOTY @Patoke: 0x53A1DB
@@ -3798,6 +3864,7 @@ void Zombie::SetupReanimForLostArm(unsigned int theDamageFlags)
     switch (mZombieType)
     {
     case ZombieType::ZOMBIE_FOOTBALL:
+    case ZombieType::ZOMBIE_OLIVE_GATLING:
         ReanimShowPrefix("Zombie_football_leftarm_lower", RENDER_GROUP_HIDDEN);
         ReanimShowPrefix("Zombie_football_leftarm_hand", RENDER_GROUP_HIDDEN);
         break;
@@ -3839,6 +3906,7 @@ void Zombie::SetupReanimForLostArm(unsigned int theDamageFlags)
         switch (mZombieType)
         {
         case ZombieType::ZOMBIE_FOOTBALL:
+        case ZombieType::ZOMBIE_OLIVE_GATLING:
             GetTrackPosition("Zombie_football_leftarm_hand", aPosX, aPosY);
             aBodyReanim->SetImageOverride("Zombie_football_leftarm_upper", IMAGE_REANIM_ZOMBIE_FOOTBALL_LEFTARM_UPPER2);
             break;
@@ -4731,7 +4799,7 @@ void Zombie::UpdateActions()
     {
         UpdateZombieJalapenoHead();
     }
-    if (mZombieType == ZombieType::ZOMBIE_GATLING_HEAD)
+    if (mZombieType == ZombieType::ZOMBIE_GATLING_HEAD || mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING)
     {
         UpdateZombieGatlingHead();
     }
@@ -7523,7 +7591,8 @@ bool Zombie::TrySpawnLevelAward()
     }
 
     mBoard->mLevelAwardSpawned = true;
-    mApp->mBoardResult = BoardResult::BOARDRESULT_WON;
+    if (!mApp->IsAdventureMode() || mBoard->mLevel != FINAL_LEVEL)
+        mApp->mBoardResult = BoardResult::BOARDRESULT_WON;
 
     Rect aZombieRect = GetZombieRect();
     int aCenterX = aZombieRect.mX + aZombieRect.mWidth / 2;
@@ -7548,7 +7617,7 @@ bool Zombie::TrySpawnLevelAward()
         }
         else if (mBoard->mLevel == 50)
         {
-            aCoinType = mApp->HasFinishedAdventure() ? CoinType::COIN_AWARD_MONEY_BAG : CoinType::COIN_AWARD_SILVER_SUNFLOWER;
+            aCoinType = CoinType::COIN_AWARD_SILVER_SUNFLOWER;
         }
         else if (mApp->HasFinishedAdventure())
         {
@@ -8655,6 +8724,7 @@ bool Zombie::IsZombotany(ZombieType theZombieType)
         theZombieType == ZombieType::ZOMBIE_TALLNUT_HEAD || 
         theZombieType == ZombieType::ZOMBIE_JALAPENO_HEAD || 
         theZombieType == ZombieType::ZOMBIE_GATLING_HEAD ||
+        theZombieType == ZombieType::ZOMBIE_OLIVE_GATLING ||
         theZombieType == ZombieType::ZOMBIE_SQUASH_HEAD;
 }
 
@@ -8671,6 +8741,7 @@ bool Zombie::ZombieTypeCanGoInPool(ZombieType theZombieType)
         theZombieType == ZombieType::ZOMBIE_WALLNUT_HEAD || 
         theZombieType == ZombieType::ZOMBIE_JALAPENO_HEAD || 
         theZombieType == ZombieType::ZOMBIE_GATLING_HEAD || 
+        theZombieType == ZombieType::ZOMBIE_OLIVE_GATLING ||
         theZombieType == ZombieType::ZOMBIE_TALLNUT_HEAD;
 }
 
@@ -8880,7 +8951,7 @@ void Zombie::RemoveButter()
             {
                 aHeadReanim->mAnimRate = 35.0f;
             }
-            else if (mZombieType == ZombieType::ZOMBIE_GATLING_HEAD && aHeadReanim->IsAnimPlaying("anim_shooting"))
+            else if ((mZombieType == ZombieType::ZOMBIE_GATLING_HEAD || mZombieType == ZombieType::ZOMBIE_OLIVE_GATLING) && aHeadReanim->IsAnimPlaying("anim_shooting"))
             {
                 aHeadReanim->mAnimRate = GATLINGPEA_SHOOT_ANIM_RATE;
             }
@@ -9529,6 +9600,7 @@ void Zombie::UpdateDeath()
             break;
 
         case ZombieType::ZOMBIE_FOOTBALL:
+        case ZombieType::ZOMBIE_OLIVE_GATLING:
             aFallTime = 0.52f;
             break;
 
@@ -10169,6 +10241,11 @@ void Zombie::BossRVLanding()
 
     mBoard->ShakeBoard(1, 2);
     mApp->PlaySample(SOUND_RVTHROW);
+    if (mBoard->IsBossSecondPhase())
+    {
+        mBoard->RefreshSeedPacketFromCursor();
+        mBoard->mSeedBank->ClearConveyorBelt();
+    }
 
     mSummonCounter = 500;
     mBossHeadCounter = 5000;
@@ -10221,33 +10298,64 @@ void Zombie::BossSpawnAttack()
 
 void Zombie::BossSpawnContact()
 {
-    ZombieType aZombieType;
-    if (mZombieAge < 3500)
-    {
-        aZombieType = ZombieType::ZOMBIE_NORMAL;
-    }
-    else if (mZombieAge < 8000)
-    {
-        aZombieType = ZombieType::ZOMBIE_TRAFFIC_CONE;
-    }
-    else if (mZombieAge < 12500)
-    {
-        aZombieType = ZombieType::ZOMBIE_PAIL;
-    }
-    else
-    {
-        int aZombieTypeCount = LENGTH(gBossZombieList);
-        if (mTargetRow == 0)
-        {
-            TOD_ASSERT(gBossZombieList[aZombieTypeCount - 1] == ZombieType::ZOMBIE_GARGANTUAR);
-            aZombieTypeCount--;
-        }
+	const bool aSecondPhase = mBoard->IsBossSecondPhase();
+	const int aSpawnCount = aSecondPhase ? 10 : 1;
+	for (int i = 0; i < aSpawnCount; i++)
+	{
+		ZombieType aZombieType;
+		if (aSecondPhase)
+		{
+			static ZombieType aSecondPhaseZombieList[] = {
+				ZombieType::ZOMBIE_NORMAL,
+				ZombieType::ZOMBIE_TRAFFIC_CONE,
+				ZombieType::ZOMBIE_PAIL,
+				ZombieType::ZOMBIE_DANCER,
+				ZombieType::ZOMBIE_GATLING_HEAD,
+				ZombieType::ZOMBIE_OLIVE_GATLING,
+				ZombieType::ZOMBIE_TALLNUT_HEAD,
+				ZombieType::ZOMBIE_FOOTBALL,
+				ZombieType::ZOMBIE_GARGANTUAR
+			};
+			aZombieType = TodPickFromArray(aSecondPhaseZombieList, LENGTH(aSecondPhaseZombieList));
+		}
+		else if (mZombieAge < 3500)
+		{
+			aZombieType = ZombieType::ZOMBIE_NORMAL;
+		}
+		else if (mZombieAge < 8000)
+		{
+			aZombieType = ZombieType::ZOMBIE_TRAFFIC_CONE;
+		}
+		else if (mZombieAge < 12500)
+		{
+			aZombieType = ZombieType::ZOMBIE_PAIL;
+		}
+		else
+		{
+			int aZombieTypeCount = LENGTH(gBossZombieList);
+			if (mTargetRow == 0)
+			{
+				TOD_ASSERT(gBossZombieList[aZombieTypeCount - 1] == ZombieType::ZOMBIE_GARGANTUAR);
+				aZombieTypeCount--;
+			}
 
-        aZombieType = TodPickFromArray(gBossZombieList, aZombieTypeCount);
-    }
+			aZombieType = TodPickFromArray(gBossZombieList, aZombieTypeCount);
+		}
 
-    Zombie* aZombie = mBoard->AddZombieInRow(aZombieType, mTargetRow, 0);
-    aZombie->mPosX = 600.0f;
+		if (i == 0)
+		{
+			Zombie* aZombie = mBoard->AddZombieInRow(aZombieType, mTargetRow, 0);
+			if (aZombie)
+			{
+				aZombie->mPosX = 600.0f;
+				aZombie->mX = 600;
+			}
+		}
+		else
+		{
+			mBoard->AddZombie(aZombieType, 0);
+		}
+	}
 }
 
 void Zombie::BossStompAttack()
@@ -10909,6 +11017,14 @@ void Zombie::BossSetupReanim()
     aAttachEffect->mOffset.m00 = 1.2f;
     aAttachEffect->mOffset.m11 = 1.2f;
     aAttachEffect->mDontDrawIfParentHidden = true;
+
+	if (mBoard && mBoard->IsBossSecondPhase())
+	{
+		Reanimation* aCrownReanim = mApp->AddReanimation(0.0f, 0.0f, 0, ReanimationType::REANIM_BOSS_SILVER_SUNFLOWER_CROWN);
+		aCrownReanim->PlayReanim("anim_idle", ReanimLoopType::REANIM_LOOP, 0, 12.0f);
+		AttachEffect* aCrownAttach = AttachReanim(aTrackInstance->mAttachmentID, aCrownReanim, -8.0f, -204.0f);
+		aCrownAttach->mDontDrawIfParentHidden = true;
+	}
 }
 
 void Zombie::DrawBossPart(Graphics* g, BossPart theBossPart)

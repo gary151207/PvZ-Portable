@@ -292,6 +292,7 @@ public:
     void                    DoRowAreaDamage(int theDamage, unsigned int theDamageFlags);
     int                     GetDamageRangeFlags(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
     Rect                    GetPlantRect();
+    Rect                    GetRoofPeaTargetRect();
     Rect                    GetPlantAttackRect(PlantWeapon thePlantWeapon = PlantWeapon::WEAPON_PRIMARY);
     Zombie*                 FindSquashTarget();
     void                    UpdateSquash();
@@ -338,6 +339,7 @@ public:
     void                    UpdateBlover();
     void                    UpdateCactus();
     void                    StarFruitFire();
+    void                    ElectricStarfruitFire();
     void                    FanFire(int theOriginX, int theOriginY, int theRow, const float* theAngles, int theShotCount, PlantWeapon thePlantWeapon);
     void                    RepeaterFanFire(int theOriginX, int theOriginY, int theRow, PlantWeapon thePlantWeapon);
     void                    ThreepeaterFanFire(int theOriginX, int theOriginY, int theRow);

@@ -81,6 +81,7 @@ public:
     bool			    ContainsPoint(int theX, int theY);
     void			    AddSeed(SeedType theSeedType, bool thePlaceOnLeft = false);
     void			    RemoveSeed(int theIndex);
+    void			    ClearConveyorBelt();
     int				    GetNumSeedsOnConveyorBelt();
     /*inline*/ int		CountOfTypeOnConveyorBelt(SeedType theSeedType);
     void			    UpdateConveyorBelt();
@@ -88,7 +89,7 @@ public:
     void			    RefreshAllPackets();
 };
 
-void				    SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, SeedType theImitaterType, float theOffsetX, float theOffsetY, float theScale);
+void				    SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, SeedType theImitaterType, float theOffsetX, float theOffsetY, float theScale, DrawVariation theDrawVariation = DrawVariation::VARIATION_NORMAL);
 void				    DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedType theImitaterType, float thePercentDark, int theGrayness, bool theDrawCost, bool theUseCurrentCost);
 
 

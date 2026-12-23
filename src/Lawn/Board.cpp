@@ -186,6 +186,7 @@ Board::Board(LawnApp* theApp)
 	mPrevMouseX = -1;
 	mPrevMouseY = -1;
 	mFinalBossKilled = false;
+	mBossSecondPhase = false;
 	mMustacheMode = mApp->mMustacheMode;
 	mSuperMowerMode = mApp->mSuperMowerMode;
 	mFutureMode = mApp->mFutureMode;
@@ -3488,6 +3489,7 @@ static SeedType ZombotanyHeadSeedType(ZombieType theZombieType)
 	case ZombieType::ZOMBIE_TALLNUT_HEAD:  return SeedType::SEED_TALLNUT;
 	case ZombieType::ZOMBIE_JALAPENO_HEAD: return SeedType::SEED_JALAPENO;
 	case ZombieType::ZOMBIE_GATLING_HEAD:  return SeedType::SEED_GATLINGPEA;
+	case ZombieType::ZOMBIE_OLIVE_GATLING: return SeedType::SEED_GATLINGPEA;
 	case ZombieType::ZOMBIE_SQUASH_HEAD:   return SeedType::SEED_SQUASH;
 	default:                               return SeedType::SEED_NONE;
 	}
@@ -4147,6 +4149,10 @@ void Board::UpdateToolTip()
 			mToolTip->SetWarningText("[REQUIRES_MELONPULT]");
 		}
 	}
+	else if (aUseSeedType == SeedType::SEED_ELECTRIC_STARFRUIT && !PlantingRequirementsMet(aUseSeedType))
+	{
+		mToolTip->SetWarningText("[REQUIRES_STARFRUIT]");
+	}
 	else if (aUseSeedType == SeedType::SEED_TWINSUNFLOWER)
 	{
 		if (!PlantingRequirementsMet(aUseSeedType))
@@ -4307,6 +4313,10 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 				DisplayAdvice("[ADVICE_ONLY_ON_MELONPULT]", MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_PLANT_ONLY_ON_MELONPULT);
 				break;
 
+			case SeedType::SEED_ELECTRIC_STARFRUIT:
+				DisplayAdvice("[ADVICE_ONLY_ON_STARFRUIT]", MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_PLANT_ONLY_ON_STARFRUIT);
+				break;
+
 			case SeedType::SEED_GOLD_MAGNET:
 				DisplayAdvice("[ADVICE_ONLY_ON_MAGNETSHROOM]", MessageStyle::MESSAGE_STYLE_HINT_FAST, AdviceType::ADVICE_PLANT_ONLY_ON_MAGNETSHROOM);
 				break;
@@ -4405,6 +4415,7 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 	ClearAdvice(AdviceType::ADVICE_PLANT_ONLY_ON_SUNFLOWER);
 	ClearAdvice(AdviceType::ADVICE_PLANT_ONLY_ON_SPIKEWEED);
 	ClearAdvice(AdviceType::ADVICE_PLANT_ONLY_ON_MELONPULT);
+	ClearAdvice(AdviceType::ADVICE_PLANT_ONLY_ON_STARFRUIT);
 	ClearAdvice(AdviceType::ADVICE_PLANT_ONLY_ON_REPEATERS);
 	ClearAdvice(AdviceType::ADVICE_PLANT_NOT_PASSED_LINE);
 	ClearAdvice(AdviceType::ADVICE_PLANT_GRAVEBUSTERS_ON_GRAVES);
@@ -5178,6 +5189,7 @@ void Board::ClearCursor()
 			mHelpIndex == AdviceType::ADVICE_PLANT_NOT_PASSED_LINE ||
 			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_REPEATERS ||
 			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_MELONPULT ||
+			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_STARFRUIT ||
 			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_SUNFLOWER ||
 			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_SPIKEWEED ||
 			mHelpIndex == AdviceType::ADVICE_PLANT_ONLY_ON_KERNELPULT)
@@ -5894,6 +5906,42 @@ bool Board::IsSurvivalStageWithRepick()
 bool Board::IsLastStandStageWithRepick()
 {
 	return mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_LAST_STAND && !IsLastStandFinalStage();
+}
+
+bool Board::StartBossSecondPhase()
+{
+	if (!mApp->IsAdventureMode() || mLevel != FINAL_LEVEL || mBossSecondPhase || !mLevelAwardSpawned)
+		return false;
+
+	// Boss death clears other zombies. Retire the first boss before spawning its replacement.
+	Zombie* aZombie = nullptr;
+	while (IterateZombies(aZombie))
+	{
+		if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
+			aZombie->DieNoLoot();
+	}
+
+	mBossSecondPhase = true;
+	Zombie* aBoss = AddZombie(ZombieType::ZOMBIE_BOSS, 0);
+	if (!aBoss)
+	{
+		mBossSecondPhase = false;
+		return false;
+	}
+
+	mLevelAwardSpawned = false;
+	mLevelComplete = false;
+	mBoardFadeOutCounter = -1;
+	mNextSurvivalStageCounter = 0;
+	mApp->mBoardResult = BoardResult::BOARDRESULT_NONE;
+	mFinalBossKilled = false;
+	mProgressMeterWidth = 0;
+	mChallenge->mRainCounter = 0;
+	mApp->PlayFoley(FoleyType::FOLEY_RAIN);
+	mApp->mMusic->StopAllMusic();
+	mApp->mMusic->MakeSureMusicIsPlaying(MusicTune::MUSIC_TUNE_FINAL_BOSS_BRAINIAC_MANIAC);
+	aBoss->BossHeadAttack();
+	return true;
 }
 
 bool Board::HasLevelAwardDropped()
@@ -7248,7 +7296,7 @@ void Board::DrawGameObjects(Graphics* g)
 	{
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_FOG, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 0));
 	}
-	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS)
+	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_RAINING_SEEDS || IsBossSecondPhase())
 	{
 		AddUIRenderItem(aRenderList, aRenderItemCount, RenderObjectType::RENDER_ITEM_STORM, MakeRenderOrder(RenderLayer::RENDER_LAYER_FOG, 0, 3));
 	}
@@ -7636,7 +7684,10 @@ void Board::DrawLevel(Graphics* g)
 	std::string aLevelStr;
 	if (mApp->IsAdventureMode())
 	{
-		aLevelStr = TodStringTranslate("[LEVEL]") + " " + mApp->GetStageString(mLevel);
+		if (IsBossSecondPhase() && mLevel == FINAL_LEVEL)
+			aLevelStr = TodStringListExists("[TRAVEL_LEVEL_5_10]") ? TodStringTranslate("[TRAVEL_LEVEL_5_10]") : "旅行：关卡5-10";
+		else
+			aLevelStr = TodStringTranslate("[LEVEL]") + " " + mApp->GetStageString(mLevel);
 	}
 	else
 	{
@@ -9636,6 +9687,8 @@ void Board::ProcessDeleteQueue()
 			{
 				if (!mCactusSpikeHits.empty())
 					mCactusSpikeHits.erase(aProjectile);
+				if (!mElectricStarLightningTargets.empty())
+					mElectricStarLightningTargets.erase(aProjectile);
 				mProjectiles.DataArrayFree(aProjectile);
 			}
 		}
@@ -10471,15 +10524,18 @@ bool Board::BungeeIsTargetingCell(int theGridX, int theGridY)
 
 Zombie* Board::GetBossZombie()
 {
+	Zombie* aDyingBoss = nullptr;
 	Zombie* aZombie = nullptr;
 	while (IterateZombies(aZombie))
 	{
 		if (aZombie->mZombieType == ZombieType::ZOMBIE_BOSS)
 		{
-			return aZombie;
+			if (!aZombie->IsDeadOrDying())
+				return aZombie;
+			aDyingBoss = aZombie;
 		}
 	}
-	return nullptr;
+	return aDyingBoss;
 }
 
 Plant* Board::FindUmbrellaPlant(int theGridX, int theGridY)
@@ -10578,6 +10634,17 @@ bool Board::PlantingRequirementsMet(SeedType theSeedType)
 	case SeedType::SEED_GLOOMSHROOM:		return CountPlantByType(SeedType::SEED_FUMESHROOM);
 	case SeedType::SEED_CATTAIL:			return CountEmptyPotsOrLilies(SeedType::SEED_LILYPAD);
 	case SeedType::SEED_WINTERMELON:		return CountPlantByType(SeedType::SEED_MELONPULT);
+	case SeedType::SEED_ELECTRIC_STARFRUIT:
+	{
+		Plant* aPlant = nullptr;
+		while (IteratePlants(aPlant))
+		{
+			if (aPlant->mSeedType == SeedType::SEED_STARFRUIT && !aPlant->NotOnGround() &&
+				CanPlantAt(aPlant->mPlantCol, aPlant->mRow, theSeedType) == PlantingReason::PLANTING_OK)
+				return true;
+		}
+		return false;
+	}
 	case SeedType::SEED_GOLD_MAGNET:		return CountPlantByType(SeedType::SEED_MAGNETSHROOM);
 	case SeedType::SEED_SPIKEROCK:			return CountPlantByType(SeedType::SEED_SPIKEWEED);
 	case SeedType::SEED_COBCANNON:			return HasValidCobCannonSpot();

@@ -60,6 +60,9 @@ void ReanimatorCache::UpdateReanimationForVariation(Reanimation* theReanim, Draw
 		case DrawVariation::VARIATION_IMITATER_LESS:
 			theReanim->mFilterEffect = FilterEffect::FILTER_EFFECT_LESS_WASHED_OUT;
 			break;
+		case DrawVariation::VARIATION_GRAYSCALE:
+			theReanim->mFilterEffect = FilterEffect::FILTER_EFFECT_GRAYSCALE;
+			break;
 		case DrawVariation::VARIATION_ZEN_GARDEN:
 			theReanim->SetFramesForLayer("anim_zengarden");
 			break;

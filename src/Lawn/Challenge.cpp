@@ -283,6 +283,7 @@ ZombieAllowedLevels gZombieAllowedLevels[NUM_ZOMBIE_TYPES] = {
 	{ ZOMBIE_SQUASH_HEAD, {0} },
 	{ ZOMBIE_TALLNUT_HEAD, {0} },
 	{ ZOMBIE_REDEYE_GARGANTUAR, {0} },
+	{ ZOMBIE_OLIVE_GATLING, {0} },
 };
 
 SeedType gArtChallengeWallnut[MAX_GRID_SIZE_Y][MAX_GRID_SIZE_X] = {
@@ -1743,6 +1744,16 @@ void Challenge::UpdateConveyorBelt()
 		aSeedPickArray[4].mWeight = 5;
 		aSeedPickArray[5].mItem = SEED_ICESHROOM;
 		aSeedPickArray[5].mWeight = 8;
+		if (mBoard->IsBossSecondPhase())
+		{
+			aSeedPickArray[0].mWeight = 70;
+			aSeedPickArray[aSeedPickCount++] = {SEED_DOOMSHROOM, 8};
+			aSeedPickArray[aSeedPickCount++] = {SEED_STARFRUIT, 16};
+			aSeedPickArray[aSeedPickCount++] = {SEED_ELECTRIC_STARFRUIT, 12};
+			aSeedPickArray[aSeedPickCount++] = {SEED_WINTERMELON, 12};
+			aSeedPickArray[aSeedPickCount++] = {SEED_PLANTERN, 8};
+			aSeedPickArray[aSeedPickCount++] = {SEED_PUMPKINSHELL, 10};
+		}
 	}
 	else if (mApp->IsShovelLevel())
 	{
@@ -1895,7 +1906,8 @@ void Challenge::UpdateConveyorBelt()
 				}
 			}
 
-			if (aSeedType == SEED_FLOWERPOT && mBoard->GetBossZombie()->mZombiePhase == PHASE_BOSS_DROP_RV)
+			Zombie* aBoss = mBoard->GetBossZombie();
+			if (aSeedType == SEED_FLOWERPOT && aBoss && aBoss->mZombiePhase == PHASE_BOSS_DROP_RV)
 			{
 				aSeedPick.mWeight = 500;
 			}
@@ -2147,7 +2159,7 @@ void Challenge::Update()
 		return;
 	}
 
-	if (mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS || mApp->IsStormyNightLevel())
+	if (mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS || mApp->IsStormyNightLevel() || mBoard->IsBossSecondPhase())
 	{
 		UpdateRain();
 	}
@@ -3075,7 +3087,7 @@ void Challenge::DrawStormFlash(Graphics* g, int theTime, int theMaxAmount)
 
 void Challenge::DrawWeather(Graphics* g)
 {
-	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS)
+	if (mApp->IsStormyNightLevel() || mApp->mGameMode == GAMEMODE_CHALLENGE_RAINING_SEEDS || mBoard->IsBossSecondPhase())
 		DrawRain(g);
 
 	if (mApp->IsStormyNightLevel())

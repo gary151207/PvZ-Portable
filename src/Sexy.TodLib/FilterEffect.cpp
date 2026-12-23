@@ -148,7 +148,21 @@ void FilterEffectDoWhite(MemoryImage* theImage)
 			*ptr++ |= 0x00FFFFFF;
 }
 
-static void FilterEffectReplaceGreenHue(MemoryImage* theImage, float theHue)
+static void FilterEffectDoGrayscale(MemoryImage* theImage)
+{
+	const int aPixelCount = theImage->mWidth * theImage->mHeight;
+	for (int i = 0; i < aPixelCount; ++i)
+	{
+		uint32_t& aPixel = theImage->mBits[i];
+		const uint32_t aRed = (aPixel >> 16) & 255U;
+		const uint32_t aGreen = (aPixel >> 8) & 255U;
+		const uint32_t aBlue = aPixel & 255U;
+		const uint32_t aGray = (77U * aRed + 150U * aGreen + 29U * aBlue) >> 8;
+		aPixel = (aPixel & 0xFF000000U) | (aGray << 16) | (aGray << 8) | aGray;
+	}
+}
+
+static void FilterEffectReplaceHue(MemoryImage* theImage, float theHue, bool theReplaceRed = false)
 {
 	const int aPixelCount = theImage->mWidth * theImage->mHeight;
 	for (int i = 0; i < aPixelCount; ++i)
@@ -157,7 +171,11 @@ static void FilterEffectReplaceGreenHue(MemoryImage* theImage, float theHue)
 		float aRed = ((aPixel >> 16) & 255) / 255.0f;
 		float aGreen = ((aPixel >> 8) & 255) / 255.0f;
 		float aBlue = (aPixel & 255) / 255.0f;
-		if (aGreen <= std::max(aRed, aBlue))
+		// Leave neutral fabric highlights and skin tones alone in the football uniform.
+		const bool aMatches = theReplaceRed
+			? aRed - std::max(aGreen, aBlue) > 0.055f
+			: aGreen > std::max(aRed, aBlue);
+		if (!aMatches)
 			continue;
 
 		float aHue, aSaturation, aLightness;
@@ -191,8 +209,10 @@ MemoryImage* FilterEffectCreateImage(Image* theImage, FilterEffect theFilterEffe
 	case FilterEffect::FILTER_EFFECT_WASHED_OUT:		FilterEffectDoWashedOut(aImage);		break;
 	case FilterEffect::FILTER_EFFECT_LESS_WASHED_OUT:	FilterEffectDoLessWashedOut(aImage);	break;
 	case FilterEffect::FILTER_EFFECT_WHITE:				FilterEffectDoWhite(aImage);			break;
-	case FilterEffect::FILTER_EFFECT_GREEN_TO_RED:		FilterEffectReplaceGreenHue(aImage, 0.0f); break;
-	case FilterEffect::FILTER_EFFECT_GREEN_TO_BLUE:		FilterEffectReplaceGreenHue(aImage, 0.61f); break;
+	case FilterEffect::FILTER_EFFECT_GREEN_TO_RED:		FilterEffectReplaceHue(aImage, 0.0f); break;
+	case FilterEffect::FILTER_EFFECT_GREEN_TO_BLUE:		FilterEffectReplaceHue(aImage, 0.61f); break;
+	case FilterEffect::FILTER_EFFECT_RED_TO_OLIVE:		FilterEffectReplaceHue(aImage, 0.25f, true); break;
+	case FilterEffect::FILTER_EFFECT_GRAYSCALE:		FilterEffectDoGrayscale(aImage); break;
 	case FilterEffect::NUM_FILTER_EFFECTS:
 	case FilterEffect::FILTER_EFFECT_NONE:
 		break;

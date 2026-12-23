@@ -204,7 +204,7 @@ void SeedPacket::Update()
 	}
 }
 
-void SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, SeedType theImitaterType, float theOffsetX, float theOffsetY, float theScale)
+void SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, SeedType theImitaterType, float theOffsetX, float theOffsetY, float theScale, DrawVariation theDrawVariation)
 {
 	Image* aImage = IMAGE_PACKET_PLANTS;
 	SeedType aSeedType = theSeedType;
@@ -275,7 +275,7 @@ void SeedPacketDrawSeed(Graphics* g, float x, float y, SeedType theSeedType, See
 		Graphics aSeedG(*g);
 		aSeedG.mScaleX = theScale * g->mScaleX;
 		aSeedG.mScaleY = theScale * g->mScaleY;
-		Plant::DrawSeedType(&aSeedG, theSeedType, theImitaterType, DrawVariation::VARIATION_NORMAL, x + theOffsetX, y + theOffsetY);
+		Plant::DrawSeedType(&aSeedG, theSeedType, theImitaterType, theDrawVariation, x + theOffsetX, y + theOffsetY);
 	}
 }
 
@@ -307,14 +307,26 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 		theSeedType == SeedType::SEED_SLOT_MACHINE_DIAMOND ? 6 :
 		theSeedType == SeedType::SEED_ZOMBIQUARIUM_SNORKLE ? 7 :
 		theSeedType == SeedType::SEED_ZOMBIQUARIUM_TROPHY ? 8 : 2;
+	Graphics aPacketGraphics(*g);
+	const bool aElectricCard = aSeedType == SeedType::SEED_ELECTRIC_STARFRUIT;
+	const bool aGrayCard = aElectricCard && theGrayness != 255;
+	const auto aSeedVariation = aGrayCard ? DrawVariation::VARIATION_GRAYSCALE : DrawVariation::VARIATION_NORMAL;
+	Image* aPacketStrip = aGrayCard ? FilterEffectGetImage(IMAGE_SEEDS, FILTER_EFFECT_GRAYSCALE) : IMAGE_SEEDS;
+	if (aElectricCard && !aGrayCard)
+	{
+		aPacketGraphics.SetColorizeImages(true);
+		const int aBrightness = thePercentDark > 0 ? 128 : 255;
+		aPacketGraphics.SetColor(Color(97 * aBrightness / 255, 178 * aBrightness / 255, aBrightness));
+	}
 
 	if (g->mScaleX > 1)
 	{
-		TodDrawImageCelScaledF(g, Sexy::IMAGE_SEEDPACKET_LARGER, x, y, 0, 0, g->mScaleX * 0.5f, g->mScaleY * 0.5f);
+		Image* aLargePacket = aGrayCard ? FilterEffectGetImage(IMAGE_SEEDPACKET_LARGER, FILTER_EFFECT_GRAYSCALE) : IMAGE_SEEDPACKET_LARGER;
+		TodDrawImageCelScaledF(&aPacketGraphics, aLargePacket, x, y, 0, 0, g->mScaleX * 0.5f, g->mScaleY * 0.5f);
 	}
 	else
 	{
-		TodDrawImageCelScaledF(g, Sexy::IMAGE_SEEDS, x, y, aPacketBackground, 0, g->mScaleX, g->mScaleY);
+		TodDrawImageCelScaledF(&aPacketGraphics, aPacketStrip, x, y, aPacketBackground, 0, g->mScaleX, g->mScaleY);
 	}
 
 	float aScale = 0.5f;
@@ -429,6 +441,7 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 		break;
 
 	case SeedType::SEED_STARFRUIT:
+	case SeedType::SEED_ELECTRIC_STARFRUIT:
 		aScale = 0.5f;
 		aOffsetX = 6.0f;
 		aOffsetY = 8.0f;
@@ -540,7 +553,7 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 	aOffsetY = g->mScaleY * (aOffsetY + 1.0f);
 	if (aDrawSeedInMiddle)
 	{
-		SeedPacketDrawSeed(g, x, y, theSeedType, theImitaterType, aOffsetX, aOffsetY, aScale);
+		SeedPacketDrawSeed(g, x, y, theSeedType, theImitaterType, aOffsetX, aOffsetY, aScale, aSeedVariation);
 	}
 
 	if (thePercentDark > 0.0f)
@@ -550,10 +563,10 @@ void DrawSeedPacket(Graphics* g, float x, float y, SeedType theSeedType, SeedTyp
 		aPlantG.SetColor(Color(64, 64, 64, 255));
 		aPlantG.SetColorizeImages(true);
 		aPlantG.ClipRect(x, y, SEED_PACKET_WIDTH, aDarknessHeight);
-		TodDrawImageCelScaledF(&aPlantG, Sexy::IMAGE_SEEDS, x, y, aPacketBackground, 0, aPlantG.mScaleX, aPlantG.mScaleY);
+		TodDrawImageCelScaledF(&aPlantG, aPacketStrip, x, y, aPacketBackground, 0, aPlantG.mScaleX, aPlantG.mScaleY);
 		if (aDrawSeedInMiddle)
 		{
-			SeedPacketDrawSeed(&aPlantG, x, y, theSeedType, theImitaterType, aOffsetX, aOffsetY, aScale);
+			SeedPacketDrawSeed(&aPlantG, x, y, theSeedType, theImitaterType, aOffsetX, aOffsetY, aScale, aSeedVariation);
 		}
 	}
 
@@ -779,6 +792,9 @@ void SeedPacket::MouseDown(int x, int y, int theClickCount)
 			case SeedType::SEED_WINTERMELON:
 				mBoard->DisplayAdvice("[ADVICE_PLANT_NEEDS_MELONPULT]", MessageStyle::MESSAGE_STYLE_HINT_LONG, AdviceType::ADVICE_PLANT_NEEDS_MELONPULT);
 				break;
+			case SeedType::SEED_ELECTRIC_STARFRUIT:
+				mBoard->DisplayAdvice("[ADVICE_PLANT_NEEDS_STARFRUIT]", MessageStyle::MESSAGE_STYLE_HINT_LONG, AdviceType::ADVICE_PLANT_NEEDS_STARFRUIT);
+				break;
 			case SeedType::SEED_TWINSUNFLOWER:
 				mBoard->DisplayAdvice("[ADVICE_PLANT_NEEDS_SUNFLOWER]", MessageStyle::MESSAGE_STYLE_HINT_LONG, AdviceType::ADVICE_PLANT_NEEDS_SUNFLOWER);
 				break;
@@ -809,6 +825,7 @@ void SeedPacket::MouseDown(int x, int y, int theClickCount)
 	mBoard->ClearAdvice(AdviceType::ADVICE_CANT_AFFORD_PLANT);
 	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_REPEATER);
 	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_MELONPULT);
+	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_STARFRUIT);
 	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_SUNFLOWER);
 	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_KERNELPULT);
 	mBoard->ClearAdvice(AdviceType::ADVICE_PLANT_NEEDS_SPIKEWEED);
@@ -1075,6 +1092,20 @@ void SeedBank::RemoveSeed(int theIndex)
 		aSeedPacket->mRefreshTime = 0;
 		aSeedPacket->mRefreshing = false;
 		aSeedPacket->mActive = true;
+	}
+}
+
+void SeedBank::ClearConveyorBelt()
+{
+	for (int i = 0; i < mNumPackets; i++)
+	{
+		mSeedPackets[i].mPacketType = SeedType::SEED_NONE;
+		mSeedPackets[i].mImitaterType = SeedType::SEED_NONE;
+		mSeedPackets[i].mOffsetX = 0;
+		mSeedPackets[i].mRefreshCounter = 0;
+		mSeedPackets[i].mRefreshTime = 0;
+		mSeedPackets[i].mRefreshing = false;
+		mSeedPackets[i].mActive = true;
 	}
 }
 

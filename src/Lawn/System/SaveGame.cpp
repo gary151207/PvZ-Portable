@@ -38,6 +38,7 @@
 #include "../../Sexy.TodLib/DataArray.h"
 #include "../../Sexy.TodLib/TodList.h"
 #include "DataSync.h"
+#include "graphics/Image.h"
 #include "misc/Buffer.h"
 #include <algorithm>
 #include <cstdint>
@@ -1580,7 +1581,8 @@ enum BoardBaseFieldId : uint32_t
 	BOARD_FIELD_DIAMONDS_COLLECTED,
 	BOARD_FIELD_POTTED_PLANTS_COLLECTED,
 	BOARD_FIELD_CHOCOLATE_COLLECTED,
-	BOARD_FIELD_ZOMBIE_SPAWN_PAUSE_COUNTER
+	BOARD_FIELD_ZOMBIE_SPAWN_PAUSE_COUNTER,
+	BOARD_FIELD_BOSS_SECOND_PHASE
 };
 
 static void SyncBoardBasePortable(PortableSaveContext& theContext, Board* theBoard)
@@ -1650,9 +1652,10 @@ static void SyncBoardBasePortable(PortableSaveContext& theContext, Board* theBoa
 			case BOARD_FIELD_ZOMBIE_COUNTDOWN: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncInt32(theBoard->mZombieCountDown); }); break;
 			case BOARD_FIELD_ZOMBIE_COUNTDOWN_START: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncInt32(theBoard->mZombieCountDownStart); }); break;
 			case BOARD_FIELD_HUGE_WAVE_COUNTDOWN: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncInt32(theBoard->mHugeWaveCountDown); }); break;
-			case BOARD_FIELD_HELP_DISPLAYED: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ SyncBoolArray(c, &theBoard->mHelpDisplayed[0], NUM_ADVICE_TYPES); }); break;
+			case BOARD_FIELD_HELP_DISPLAYED: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ SyncBoolArray(c, theBoard->mHelpDisplayed, std::min<size_t>(aFieldSize / sizeof(bool), NUM_ADVICE_TYPES)); }); break;
 			case BOARD_FIELD_HELP_INDEX: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ SyncEnum32(c, theBoard->mHelpIndex); }); break;
 			case BOARD_FIELD_FINAL_BOSS_KILLED: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncBool(theBoard->mFinalBossKilled); }); break;
+			case BOARD_FIELD_BOSS_SECOND_PHASE: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncBool(theBoard->mBossSecondPhase); }); break;
 			case BOARD_FIELD_SHOW_SHOVEL: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncBool(theBoard->mShowShovel); }); break;
 			case BOARD_FIELD_COIN_BANK_FADE_COUNT: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ c.SyncInt32(theBoard->mCoinBankFadeCount); }); break;
 			case BOARD_FIELD_DEBUG_TEXT_MODE: ApplyFieldWithSync(aFieldData, aFieldSize, [&](PortableSaveContext& c){ SyncEnum32(c, theBoard->mDebugTextMode); }); break;
@@ -1818,6 +1821,7 @@ static void SyncBoardBasePortable(PortableSaveContext& theContext, Board* theBoa
 		AppendFieldWithSync(aBlob, BOARD_FIELD_POTTED_PLANTS_COLLECTED, [&](PortableSaveContext& c){ c.SyncUInt32(theBoard->mPottedPlantsCollected); });
 		AppendFieldWithSync(aBlob, BOARD_FIELD_CHOCOLATE_COLLECTED, [&](PortableSaveContext& c){ c.SyncUInt32(theBoard->mChocolateCollected); });
 		AppendFieldWithSync(aBlob, BOARD_FIELD_ZOMBIE_SPAWN_PAUSE_COUNTER, [&](PortableSaveContext& c){ c.SyncInt32(theBoard->mZombieSpawnPauseCounter); });
+		AppendFieldWithSync(aBlob, BOARD_FIELD_BOSS_SECOND_PHASE, [&](PortableSaveContext& c){ c.SyncBool(theBoard->mBossSecondPhase); });
 		WriteTLVBlob(theContext, aBlob);
 	}
 }
@@ -2533,6 +2537,30 @@ static void FixBoardAfterLoad(Board* theBoard, bool theLegacySave = false)
 		{
 			aPlant->mApp = theBoard->mApp;
 			aPlant->mBoard = theBoard;
+			if (aPlant->mSeedType == SeedType::SEED_ELECTRIC_STARFRUIT && !aPlant->mDead)
+			{
+				Reanimation* aBody = aPlant->mApp->ReanimationTryToGet(aPlant->mBodyReanimID);
+				if (aBody && (aBody->mReanimationType == ReanimationType::REANIM_ELECTRIC_STARFRUIT ||
+					aBody->mReanimationType == ReanimationType::REANIM_ELECTRIC_STARFRUIT_ANIMATED))
+				{
+					// The older animation has a different track layout in existing saves.
+					const float aHeight = aBody->mOverlayMatrix.m12;
+					const float aRate = aBody->mAnimRate;
+					const float aTime = aBody->mAnimTime;
+					const bool aShooting = aBody->TrackExists("anim_shoot") && aBody->IsAnimPlaying("anim_shoot");
+					const int aLoopCount = aBody->mLoopCount;
+					aPlant->EndBlink();
+					aBody->ReanimationDie();
+					Reanimation* aNewBody = aPlant->mApp->AddReanimation(0.0f, aHeight, aPlant->mRenderOrder + 1,
+						ReanimationType::REANIM_ELECTRIC_STARFRUIT_WITH_MOUTH);
+					aNewBody->PlayReanim(aShooting ? "anim_shoot" : "anim_idle",
+						aShooting ? ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD : ReanimLoopType::REANIM_LOOP, 0, aRate);
+					aNewBody->mAnimTime = aTime;
+					aNewBody->mLoopCount = aLoopCount;
+					aNewBody->mIsAttachment = true;
+					aPlant->mBodyReanimID = aPlant->mApp->ReanimationGetID(aNewBody);
+				}
+			}
 			if (aPlant->mSeedType == SeedType::SEED_CATTAIL && aPlant->mLaunchRate != Plant::CATTAIL_LAUNCH_RATE_TICKS)
 			{
 				aPlant->mLaunchRate = Plant::CATTAIL_LAUNCH_RATE_TICKS;
@@ -2553,6 +2581,30 @@ static void FixBoardAfterLoad(Board* theBoard, bool theLegacySave = false)
 
 			switch (aZombie->mZombieType)
 			{
+			case ZombieType::ZOMBIE_OLIVE_GATLING:
+			{
+				Reanimation* aBody = aZombie->mApp->ReanimationTryToGet(aZombie->mBodyReanimID);
+				if (aBody && !aZombie->mDead && aBody->mReanimationType != ReanimationType::REANIM_ZOMBIE_FOOTBALL)
+				{
+					const float aSpeed = aZombie->mVelX;
+					const float aRate = aBody->mAnimRate;
+					aBody->ReanimationDie();
+					aZombie->mSpecialHeadReanimID = ReanimationID::REANIMATIONID_NULL;
+					aZombie->LoadReanim(ReanimationType::REANIM_ZOMBIE_FOOTBALL);
+					aZombie->SetupGatlingHead();
+					aZombie->mVelX = aSpeed;
+					if (aZombie->mZombiePhase == ZombiePhase::PHASE_ZOMBIE_DYING)
+						aZombie->PlayZombieReanim("anim_death", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, aRate);
+					else if (aZombie->mIsEating)
+						aZombie->PlayZombieReanim("anim_eat", ReanimLoopType::REANIM_LOOP, 0, aRate);
+					aZombie->UpdateReanim();
+				}
+				else if (aBody && !aZombie->mDead)
+				{
+					aZombie->UpdateOliveGatlingAppearance();
+				}
+				break;
+			}
 			case ZombieType::ZOMBIE_GARGANTUAR:
 			case ZombieType::ZOMBIE_REDEYE_GARGANTUAR:
 			{
@@ -2648,6 +2700,11 @@ static void FixBoardAfterLoad(Board* theBoard, bool theLegacySave = false)
 		{
 			aProjectile->mApp = theBoard->mApp;
 			aProjectile->mBoard = theBoard;
+			if (aProjectile->mProjectileType == ProjectileType::PROJECTILE_ELECTRIC_STAR)
+			{
+				aProjectile->mWidth = IMAGE_PROJECTILE_STAR->GetCelWidth();
+				aProjectile->mHeight = IMAGE_PROJECTILE_STAR->GetCelHeight();
+			}
 		}
 	}
 	{
@@ -2719,6 +2776,7 @@ static bool LawnLoadGameV4(Board* theBoard, const std::string& theFilePath)
 		return false;
 
 	theBoard->mCactusSpikeHits.clear();
+	theBoard->mElectricStarLightningTargets.clear();
 	TLVReader aReader(aPayload, aHeader.mPayloadSize);
 	bool aBaseLoaded = false;
 	while (aReader.mOk && aReader.mPos < aReader.mSize)
@@ -3186,6 +3244,7 @@ bool LawnLoadGame(Board* theBoard, const std::string& theFilePath)
 	}
 
 	theBoard->mCactusSpikeHits.clear();
+	theBoard->mElectricStarLightningTargets.clear();
 	SyncBoard(aContext, theBoard);
 	if (aContext.mFailed)
 	{
@@ -3193,6 +3252,9 @@ bool LawnLoadGame(Board* theBoard, const std::string& theFilePath)
 	}
 
 	TodTrace("Loaded save game (legacy)");
+	theBoard->mBossSecondPhase = false;
+	theBoard->mHelpDisplayed[AdviceType::ADVICE_PLANT_NEEDS_STARFRUIT] = false;
+	theBoard->mHelpDisplayed[AdviceType::ADVICE_PLANT_ONLY_ON_STARFRUIT] = false;
 	FixBoardAfterLoad(theBoard, true);
 	theBoard->mApp->mGameScene = GameScenes::SCENE_PLAYING;
 	return true;

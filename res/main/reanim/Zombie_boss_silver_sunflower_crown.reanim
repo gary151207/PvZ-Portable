@@ -1,0 +1,5 @@
+<fps>12</fps>
+<track>
+<name>anim_idle</name>
+<t><x>0</x><y>0</y><sx>0.14</sx><sy>0.14</sy><f>0</f><i>IMAGE_REANIM_ZOMBIE_BOSS_SILVER_SUNFLOWER_CROWN</i></t>
+</track>

@@ -536,7 +536,7 @@ bool LawnApp::TryLoadGame()
 		if (mBoard->LoadGame(aSaveName))
 		{
 			mFirstTimeGameSelector = false;
-			if (mBoard->mLevelAwardSpawned) // Ensure save cleanup after award collection
+			if (mBoard->mLevelAwardSpawned && (!IsAdventureMode() || mBoard->mLevel != FINAL_LEVEL || mBoard->mBoardFadeOutCounter >= 0))
 				mBoardResult = BoardResult::BOARDRESULT_WON;
 			DoContinueDialog();
 			return true;
@@ -554,7 +554,7 @@ bool LawnApp::TryLoadGame()
 				EraseFile(aLegacySaveName);
 			}
 			mFirstTimeGameSelector = false;
-			if (mBoard->mLevelAwardSpawned) // Ensure save cleanup after award collection
+			if (mBoard->mLevelAwardSpawned && (!IsAdventureMode() || mBoard->mLevel != FINAL_LEVEL || mBoard->mBoardFadeOutCounter >= 0))
 				mBoardResult = BoardResult::BOARDRESULT_WON;
 			DoContinueDialog();
 			return true;

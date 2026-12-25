@@ -3,7 +3,7 @@
     Downloads and configures the Windows toolchain for building the Android APK.
 
 .DESCRIPTION
-    Installs CMake, Ninja, Gradle, the Android NDK, vcpkg and the SDL2 source
+    Installs JDK 17, CMake, Ninja, Gradle, the Android NDK, vcpkg and the SDL2 source
     tree used by the Android build. Existing installations are reused, so the
     script can be run again safely.
 
@@ -11,10 +11,10 @@
     scripts\build-android.ps1 afterwards.
 
 .PARAMETER ToolsDir
-    Directory for CMake, Ninja and Gradle (default: C:\dev\tools).
+    Directory for CMake, Ninja and Gradle (default: E:\opt\dev\tools).
 
 .PARAMETER VcpkgRoot
-    Directory for the vcpkg checkout (default: C:\vcpkg).
+    Directory for the vcpkg checkout (default: E:\opt\vcpkg).
 
 .PARAMETER SdkDir
     Android SDK directory. Defaults to ANDROID_HOME, ANDROID_SDK_ROOT or
@@ -42,8 +42,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ToolsDir = 'C:\dev\tools',
-    [string]$VcpkgRoot = 'C:\vcpkg',
+    [string]$ToolsDir = 'E:\opt\dev\tools',
+    [string]$VcpkgRoot = 'E:\opt\vcpkg',
     [string]$SdkDir = '',
     [string]$NdkVersion = '27.2.12479018',
     [string]$Proxy = '',
@@ -146,9 +146,6 @@ if ($EffectiveProxy) {
 if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
     throw "git was not found in PATH."
 }
-if (-not (Get-Command java.exe -ErrorAction SilentlyContinue)) {
-    throw "Java 17+ was not found in PATH. Install a JDK (JAVA_HOME is not enough)."
-}
 $PythonExe = Resolve-PythonExe ''
 $PythonVersion = & $PythonExe -c "import sys; print('%d.%d' % sys.version_info[:2])"
 if ([version]$PythonVersion -lt [version]'3.9') {
@@ -249,6 +246,29 @@ Write-Host "Tools dir  : $ToolsDir"
 Write-Host "Android SDK: $SdkDir"
 Write-Host "Python     : $PythonExe ($PythonVersion)"
 if ($EffectiveProxy) { Write-Host "Proxy      : $EffectiveProxy" }
+
+# --- JDK -----------------------------------------------------------------
+$JdkDir = Join-Path $ToolsDir 'jdk-17'
+$JdkExe = Join-Path $JdkDir 'bin\java.exe'
+Write-Step 'JDK 17'
+if ($Force -or -not (Test-Path -LiteralPath $JdkExe)) {
+    $archive = Join-Path $DownloadsDir 'jdk-17-windows-x64.zip'
+    Invoke-DownloadFallback @('https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse') $archive
+    $extractDir = Join-Path $ToolsDir 'extract-jdk-17'
+    Remove-DirectoryIfExists $extractDir
+    Expand-ZipArchive $archive $extractDir
+    $sourceDir = Get-ChildItem -LiteralPath $extractDir -Directory | Where-Object {
+        Test-Path -LiteralPath (Join-Path $_.FullName 'bin\java.exe')
+    } | Select-Object -First 1
+    if (-not $sourceDir) { throw 'Unexpected JDK archive layout: bin\java.exe not found.' }
+    Remove-DirectoryIfExists $JdkDir
+    Move-Item -LiteralPath $sourceDir.FullName -Destination $JdkDir
+    Remove-DirectoryIfExists $extractDir
+    Remove-Item -LiteralPath $archive -Force
+} else {
+    Write-Host "Already installed: $JdkExe"
+}
+$env:JAVA_HOME = $JdkDir
 
 # --- CMake ---------------------------------------------------------------
 $CMakeDir = Join-Path $ToolsDir 'cmake'
@@ -405,7 +425,10 @@ if ($Force -or -not (Test-Path -LiteralPath $Sdl2JavaDir)) {
     $extractDir = Join-Path $ToolsDir 'extract-sdl2'
     Remove-DirectoryIfExists $extractDir
     New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
-    & $tar.Source -xzf $archive -C $extractDir
+    # These legacy Ant project entries are symlinks; creating them can fail on Windows.
+    & $tar.Source -xzf $archive -C $extractDir `
+        --exclude '*/android-project-ant/AndroidManifest.xml' `
+        --exclude '*/android-project-ant/src'
     if ($LASTEXITCODE -ne 0) { throw "Failed to extract $archive" }
     $sourceDir = Get-ChildItem -LiteralPath $extractDir -Directory | Select-Object -First 1
     if (-not $sourceDir) { throw "SDL2 archive did not contain a source directory." }

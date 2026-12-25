@@ -13,10 +13,10 @@
     Run scripts\setup-android-build.ps1 once beforehand to install the tools.
 
 .PARAMETER ToolsDir
-    Directory containing cmake, ninja and gradle (default: C:\dev\tools).
+    Directory containing cmake, ninja and gradle (default: E:\opt\dev\tools).
 
 .PARAMETER VcpkgRoot
-    vcpkg checkout directory (default: C:\vcpkg).
+    vcpkg checkout directory (default: E:\opt\vcpkg).
 
 .PARAMETER SdkDir
     Android SDK directory. Defaults to ANDROID_HOME, ANDROID_SDK_ROOT or
@@ -27,6 +27,9 @@
 
 .PARAMETER PythonExe
     Python 3.9+ interpreter used by scripts\pak.py. Auto-detected by default.
+
+.PARAMETER JavaHome
+    JDK directory for Gradle. Defaults to the JDK 17 installed by the setup script.
 
 .PARAMETER Proxy
     Optional HTTP(S) proxy for vcpkg/Gradle downloads, e.g. http://127.0.0.1:7897.
@@ -39,11 +42,12 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ToolsDir = 'C:\dev\tools',
-    [string]$VcpkgRoot = 'C:\vcpkg',
+    [string]$ToolsDir = 'E:\opt\dev\tools',
+    [string]$VcpkgRoot = 'E:\opt\vcpkg',
     [string]$SdkDir = '',
     [string]$NdkVersion = '27.2.12479018',
     [string]$PythonExe = '',
+    [string]$JavaHome = '',
     [string]$Proxy = '',
     [switch]$Rebuild
 )
@@ -179,7 +183,20 @@ if (-not (Test-Path -LiteralPath (Join-Path $NdkDir 'source.properties'))) {
 $PythonExe = Resolve-PythonExe $PythonExe
 $EffectiveProxy = Resolve-ProxyValue $Proxy
 
+if (-not $JavaHome) { $JavaHome = Join-Path $ToolsDir 'jdk-17' }
+$JavaExe = Join-Path $JavaHome 'bin\java.exe'
+$JavaRelease = Join-Path $JavaHome 'release'
+if (-not (Test-Path -LiteralPath $JavaExe) -or -not (Test-Path -LiteralPath $JavaRelease)) {
+    throw "JDK not found at $JavaHome. Run scripts\setup-android-build.ps1 or pass -JavaHome <JDK directory>."
+}
+$versionLine = Get-Content -LiteralPath $JavaRelease | Where-Object { $_ -match '^JAVA_VERSION="(\d+)' } | Select-Object -First 1
+if (-not $versionLine -or $versionLine -notmatch '^JAVA_VERSION="(\d+)' -or [int]$Matches[1] -lt 17 -or [int]$Matches[1] -gt 23) {
+    throw "Gradle 8.12 requires a JDK from 17 through 23; check $JavaRelease or pass -JavaHome <JDK directory>."
+}
+Write-Host "Gradle JDK : $JavaHome (Java $($Matches[1]))"
+
 # Environment used by all child processes (CMake, vcpkg, Ninja, Gradle).
+$env:JAVA_HOME = (Resolve-Path -LiteralPath $JavaHome).Path
 $env:ANDROID_HOME = $SdkDir
 $env:ANDROID_SDK_ROOT = $SdkDir
 $env:ANDROID_NDK = $NdkDir

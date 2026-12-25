@@ -2676,8 +2676,8 @@ void Zombie::UpdateOliveGatlingAppearance()
         if (anEffect.mEffectType == EffectType::EFFECT_REANIM &&
             anEffect.mEffectID == static_cast<unsigned int>(mSpecialHeadReanimID))
         {
-            // Align the center of the Gatling head with the football head's base pose.
-            TodScaleRotateTransformMatrix(anEffect.mOffset, 90.0f, 0.0f, 0.0f, -1.0f, 1.0f);
+            // Pivot the mirrored head around the face so the barrel clears the visor.
+            TodScaleRotateTransformMatrix(anEffect.mOffset, 77.0f, -12.0f, 0.35f, -1.0f, 1.0f);
             break;
         }
     }

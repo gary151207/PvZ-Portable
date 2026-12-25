@@ -2,9 +2,11 @@
 <Properties version="1.0" language="en" country="US" lookandfeel="NORMAL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="">
 <String id="LOCALE">Chinese_China</String>
 <String id="TRAVEL_LEVEL_5_10">旅行：关卡5-10</String>
+<String id="OLIVE_GATLING_ZOMBIE">橄榄机枪僵尸</String>
+<String id="OLIVE_GATLING_ZOMBIE_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}强度：{STAT}很高&cr;{KEYWORD}速度：{STAT}快&cr;{KEYWORD}特点：{STAT}每次连射四颗豌豆&cr;{SHORTLINE}&cr;{FLAVOR}他一直想当四分卫，可教练说他传球太快，队友一个也接不住。</String>
 <String id="ELECTRIC_STARFRUIT">电能星星果</String>
 <String id="ELECTRIC_STARFRUIT_TOOLTIP">升级星星果，每3秒发射一轮蓝色螺旋电能星星</String>
-<String id="ELECTRIC_STARFRUIT_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}攻击间隔：{STAT}3秒&cr;{KEYWORD}伤害：{STAT}电能星星接触僵尸时每0.01秒造成10点伤害&cr;{KEYWORD}闪电：{STAT}每0.3秒对1.5格内最多5个僵尸各造成10点伤害</String>
+<String id="ELECTRIC_STARFRUIT_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}攻击间隔：{STAT}3秒&cr;{KEYWORD}伤害：{STAT}星星每0.01秒造成10点伤害&cr;{KEYWORD}闪电：{STAT}每0.3秒击中1.5格内最多5个僵尸，各造成10点伤害&cr;{SHORTLINE}&cr;{FLAVOR}每次停电，邻居都会来敲门。她叹了口气：“这次又要给谁的手机充电？”</String>
 <String id="REQUIRES_STARFRUIT">需要星星果</String>
 <String id="ADVICE_PLANT_NEEDS_STARFRUIT">请先种下星星果！</String>
 <String id="ADVICE_ONLY_ON_STARFRUIT">只能种在星星果上</String>

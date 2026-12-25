@@ -2874,6 +2874,8 @@ Zombie* Board::AddZombieInRow(ZombieType theZombieType, int theRow, int theFromW
 	bool aVariant = !Rand(5);
 	Zombie* aZombie = mZombies.DataArrayAlloc();
 	aZombie->ZombieInitialize(theRow, theZombieType, aVariant, nullptr, theFromWave);
+	if (theZombieType == ZOMBIE_OLIVE_GATLING && aZombie->IsOnBoard() && mApp->mPlayerInfo)
+		mApp->mPlayerInfo->UnlockAlmanacEntry(PlayerInfo::OliveGatling);
 	if (theZombieType == ZombieType::ZOMBIE_BOBSLED && aZombie->IsOnBoard())
 	{
 		for (int _i = 0; _i < 3; _i++)
@@ -4512,6 +4514,8 @@ void Board::MouseDownWithPlant(int x, int y, int theClickCount)
 		}
 
 		mSeedBank->mSeedPackets[mCursorObject->mSeedBankIndex].WasPlanted();
+		if (aPlant->mSeedType == SEED_ELECTRIC_STARFRUIT && mApp->IsFinalBossLevel() && mApp->mPlayerInfo)
+			mApp->mPlayerInfo->UnlockAlmanacEntry(PlayerInfo::ElectricStarfruit);
 
 		// +Gaga: 樱桃炸弹种下时有 50% 概率返还 50 点阳光
 		// +Gaga: 传送带与免费种植没有扣阳光，因此也不返还

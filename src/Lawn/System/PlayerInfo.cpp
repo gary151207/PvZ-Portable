@@ -116,7 +116,14 @@ void PlayerInfo::SyncDetails(DataSync& theSync)
 	theSync.SyncUInt32(mNeedsMagicTacoReward);
 	theSync.SyncUInt32(mHasSeenStinky);
 	theSync.SyncUInt32(mHasSeenUpsell);
-	theSync.SyncUInt32(mPlaceHolderPlayerStats);
+	// Older profiles have no encounter history. Mark every new save so future
+	// adventure completions still require planting and encountering the entries.
+	constexpr int32_t hasAlmanacHistory = 1 << 2;
+	if (!theSync.GetReader())
+		mAlmanacFlags |= hasAlmanacHistory;
+	theSync.SyncUInt32(mAlmanacFlags);
+	if (theSync.GetReader() && !(mAlmanacFlags & hasAlmanacHistory) && mFinishedAdventure > 0)
+		mAlmanacFlags |= ElectricStarfruit | OliveGatling;
 	theSync.SyncUInt32(mNumPottedPlants);
 	
 	TOD_ASSERT(mNumPottedPlants <= MAX_POTTED_PLANTS);
@@ -195,6 +202,16 @@ void PlayerInfo::SaveDetails()
 	gSexyAppBase->WriteBytesToFile(aFileName, aWriter.GetDataPtr(), aWriter.GetDataLen());
 }
 
+void PlayerInfo::UnlockAlmanacEntry(AlmanacEntry entry)
+{
+    if (HasAlmanacEntry(entry))
+        return;
+
+    // Reuse the zero-initialized player stats slot in existing profiles.
+    mAlmanacFlags |= entry;
+    SaveDetails();
+}
+
 void PlayerInfo::DeleteUserFiles()
 {
 	std::string aFilename = GetAppDataPath(StrFormat("userdata/user%d.dat", mId));
@@ -235,7 +252,7 @@ void PlayerInfo::Reset()
 	mNeedsMagicTacoReward = 0;
 	mHasSeenStinky = 0;
 	mHasSeenUpsell = 0;
-	mPlaceHolderPlayerStats = 0;
+	mAlmanacFlags = 0;
 	memset(mPottedPlant, 0, sizeof(mPottedPlant));
 	mNumPottedPlants = 0;
 	memset(mEarnedAchievements, 0, sizeof(mEarnedAchievements));

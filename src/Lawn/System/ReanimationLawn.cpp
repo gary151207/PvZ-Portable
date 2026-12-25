@@ -276,7 +276,18 @@ MemoryImage* ReanimatorCache::MakeCachedZombieFrame(ZombieType theZombieType)
 	TOD_ASSERT(aZombieDef.mReanimationType != ReanimationType::REANIM_NONE);
 
 	float aPosX = 40.0f, aPosY = 40.0f;
-	if (aZombieDef.mReanimationType == ReanimationType::REANIM_ZOMBIE)
+	if (theZombieType == ZOMBIE_OLIVE_GATLING)
+	{
+		// The helmet filter and attached Gatling head are set up by ZombieInitialize.
+		Zombie preview;
+		preview.mBoard = nullptr;
+		preview.ZombieInitialize(0, theZombieType, false, nullptr, Zombie::ZOMBIE_WAVE_UI);
+		Reanimation* body = mApp->ReanimationGet(preview.mBodyReanimID);
+		body->SetPosition(aPosX, aPosY);
+		body->Draw(&aMemoryGraphics);
+		preview.DieNoLoot();
+	}
+	else if (aZombieDef.mReanimationType == ReanimationType::REANIM_ZOMBIE)
 	{
 		Reanimation aReanim;
 		aReanim.ReanimationInitializeType(aPosX, aPosY, aZombieDef.mReanimationType);

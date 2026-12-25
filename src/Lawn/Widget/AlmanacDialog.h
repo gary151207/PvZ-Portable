@@ -24,8 +24,7 @@
 
 #include "LawnDialog.h"
 
-#define NUM_ALMANAC_SEEDS 49
-#define NUM_ALMANAC_ZOMBIES 26
+
 
 constexpr const float			ALMANAC_PLANT_POSITION_X		= 578.0f;
 constexpr const float			ALMANAC_PLANT_POSITION_Y		= 140.0f;
@@ -59,6 +58,8 @@ public:
 	GameButton*					mPlantButton;
 	GameButton*					mZombieButton;
 	AlmanacPage					mOpenPage;
+	int                         mPlantScroll = 0;
+	int                         mZombieScroll = 0;
 	Reanimation*				mReanim[4];
 	SeedType					mSelectedSeed;
 	ZombieType					mSelectedZombie;
@@ -80,17 +81,18 @@ public:
 	void						DrawPlants(Graphics* g);
 	void						DrawZombies(Graphics* g);
 	virtual void				Draw(Graphics* g);
-	void						GetSeedPosition(SeedType theSeedType, int& x, int& y);
+	bool						GetSeedPosition(SeedType theSeedType, int& x, int& y);
 	SeedType					SeedHitTest(int x, int y);
 	/*inline*/ bool				ZombieHasSilhouette(ZombieType theZombieType);
 	bool						ZombieIsShown(ZombieType theZombieType);
 	bool						ZombieHasDescription(ZombieType theZombieType);
-	void						GetZombiePosition(ZombieType theZombieType, int& x, int& y);
+	bool						GetZombiePosition(ZombieType theZombieType, int& x, int& y);
 	ZombieType					ZombieHitTest(int x, int y);
 	virtual void				MouseUp(int x, int y, int theClickCount);
 	virtual void				MouseDown(int x, int y, int theClickCount);
 //	virtual void				KeyChar(char theChar);
 
+	void MouseWheel(int theDelta) override;
 	static ZombieType			GetZombieType(int theIndex);
 	/*inline*/ void				ShowPlant(SeedType theSeedType);
 	/*inline*/ void				ShowZombie(ZombieType theZombieType);

@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include "../Board.h"
 #include "../Plant.h"
 #include "../Zombie.h"
@@ -34,6 +35,21 @@
 #include "../System/ReanimationLawn.h"
 #include "../../Sexy.TodLib/TodStringFile.h"
 #include "widget/WidgetManager.h"
+
+namespace
+{
+	constexpr int plantColumns = 8;
+	constexpr int zombieColumns = 5;
+	constexpr int visibleRows = 6;
+	constexpr int electricSlot = SEED_IMITATER; // Imitater has a separate button.
+	constexpr int oliveIndex = ZOMBIE_BOSS + 1;
+	constexpr int oliveRow = ZOMBIE_BOSS / zombieColumns + 1; // Keep the boss centered on its own row.
+
+	SeedType AlmanacSeed(int index)
+	{
+		return index == NUM_SEEDS_IN_CHOOSER ? SEED_ELECTRIC_STARFRUIT : static_cast<SeedType>(index);
+	}
+}
 
 bool gZombieDefeated[NUM_ZOMBIE_TYPES] = { false };
 
@@ -225,6 +241,8 @@ void AlmanacDialog::ShowPlant(SeedType theSeedType)
 
 void AlmanacDialog::ShowZombie(ZombieType theZombieType)
 {
+	if (theZombieType == ZOMBIE_OLIVE_GATLING && !ZombieIsShown(theZombieType))
+		theZombieType = ZOMBIE_NORMAL;
 	mSelectedZombie = theZombieType;
 	SetPage(ALMANAC_PAGE_ZOMBIES);
 }
@@ -263,7 +281,9 @@ void AlmanacDialog::Update()
 
 ZombieType AlmanacDialog::GetZombieType(int theIndex)
 {
-	return theIndex < NUM_ZOMBIE_TYPES ? (ZombieType)theIndex : ZOMBIE_INVALID;
+	if (theIndex == oliveIndex)
+		return ZOMBIE_OLIVE_GATLING;
+	return theIndex >= 0 && theIndex <= ZOMBIE_BOSS ? (ZombieType)theIndex : ZOMBIE_INVALID;
 }
 
 void AlmanacDialog::DrawIndex(Graphics* g)
@@ -291,11 +311,11 @@ void AlmanacDialog::DrawPlants(Graphics* g)
 	TodDrawString(g, "[SUBURBAN_ALMANAC_PLANTS]", BOARD_WIDTH / 2, 48, Sexy::FONT_HOUSEOFTERROR20, Color(213, 159, 43), DrawStringJustification::DS_ALIGN_CENTER);
 
 	SeedType aSeedMouseOn = SeedHitTest(mApp->mWidgetManager->mLastMouseX, mApp->mWidgetManager->mLastMouseY);
-	for (SeedType aSeedType = SeedType::SEED_PEASHOOTER; aSeedType < NUM_ALMANAC_SEEDS; aSeedType = (SeedType)(aSeedType + 1))
+	for (int i = 0; i <= NUM_SEEDS_IN_CHOOSER; ++i)
 	{
+		SeedType aSeedType = AlmanacSeed(i);
 		int aPosX, aPosY;
-		GetSeedPosition(aSeedType, aPosX, aPosY);
-		if (mApp->HasSeedType(aSeedType))
+		if (GetSeedPosition(aSeedType, aPosX, aPosY))
 		{
 			if (aSeedType == SeedType::SEED_IMITATER)
 			{
@@ -382,12 +402,11 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 	TodDrawString(g, "[SUBURBAN_ALMANAC_ZOMBIES]", BOARD_WIDTH / 2, 54, Sexy::FONT_DWARVENTODCRAFT24, Color(0, 196, 0), DS_ALIGN_CENTER);
 
 	ZombieType aZombieMouseOn = ZombieHitTest(mApp->mWidgetManager->mLastMouseX, mApp->mWidgetManager->mLastMouseY);
-	for (int i = 0; i < NUM_ALMANAC_ZOMBIES; i++)
+	for (int i = 0; i <= oliveIndex; i++)
 	{
 		ZombieType aZombieType = GetZombieType(i);
 		int aPosX, aPosY;
-		GetZombiePosition(aZombieType, aPosX, aPosY);
-		if (aZombieType != ZombieType::ZOMBIE_INVALID)
+		if (GetZombiePosition(aZombieType, aPosX, aPosY))
 		{
 			if (!ZombieIsShown(aZombieType))
 				g->DrawImage(Sexy::IMAGE_ALMANAC_ZOMBIEBLANK, aPosX, aPosY);
@@ -418,6 +437,7 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 				case ZombieType::ZOMBIE_FLAG:			aZombieGraphics.TranslateF(2, 10);	break;
 				case ZombieType::ZOMBIE_TRAFFIC_CONE:	aZombieGraphics.TranslateF(0, 12);	break;
 				case ZombieType::ZOMBIE_PAIL:			aZombieGraphics.TranslateF(0, 9);		break;
+				case ZombieType::ZOMBIE_OLIVE_GATLING:
 				case ZombieType::ZOMBIE_FOOTBALL:		aZombieGraphics.TranslateF(-15, -1);	break;
 				case ZombieType::ZOMBIE_ZAMBONI:		aZombieGraphics.TranslateF(0, 3);		break;
 				case ZombieType::ZOMBIE_DOLPHIN_RIDER:	aZombieGraphics.TranslateF(-2, -10);	break;
@@ -467,6 +487,7 @@ void AlmanacDialog::DrawZombies(Graphics* g)
 		{
 		case ZombieType::ZOMBIE_ZAMBONI:		aZombieGraphics.TranslateF(-30, 5);		break;
 		case ZombieType::ZOMBIE_GARGANTUAR:		aZombieGraphics.TranslateF(0, 40);		break;
+		case ZombieType::ZOMBIE_OLIVE_GATLING:
 		case ZombieType::ZOMBIE_FOOTBALL:		aZombieGraphics.TranslateF(-10, 0);		break;
 		case ZombieType::ZOMBIE_BALLOON:		aZombieGraphics.TranslateF(0, -20);		break;
 		case ZombieType::ZOMBIE_BUNGEE:			aZombieGraphics.TranslateF(15, 0);		break;
@@ -543,27 +564,52 @@ void AlmanacDialog::Draw(Graphics* g)
 	mZombieButton->Draw(g);
 }
 
-void AlmanacDialog::GetSeedPosition(SeedType theSeedType, int& x, int& y)
+void AlmanacDialog::MouseWheel(int theDelta)
 {
-	if (theSeedType == SeedType::SEED_IMITATER)
-		x = 20, y = 23;
-	else
+	if (!theDelta || mOpenPage == ALMANAC_PAGE_INDEX)
+		return;
+
+	const bool plants = mOpenPage == ALMANAC_PAGE_PLANTS;
+	int& scroll = plants ? mPlantScroll : mZombieScroll;
+	const int lastRow = plants ? electricSlot / plantColumns : oliveRow;
+	const bool unlocked = plants ? mApp->mPlayerInfo->HasAlmanacEntry(PlayerInfo::ElectricStarfruit)
+	                             : ZombieIsShown(ZOMBIE_OLIVE_GATLING);
+	const int maxScroll = unlocked ? lastRow + 1 - visibleRows : 0;
+	scroll = std::clamp(scroll + (theDelta > 0 ? -1 : 1), 0, maxScroll);
+	MarkDirty();
+}
+
+bool AlmanacDialog::GetSeedPosition(SeedType theSeedType, int& x, int& y)
+{
+	if (theSeedType == SEED_IMITATER)
 	{
-		x = theSeedType % 8 * 52 + 26;
-		y = theSeedType / 8 * 78 + 92;
+		x = 20;
+		y = 23;
+		return mApp->HasSeedType(theSeedType);
 	}
+
+	const bool electric = theSeedType == SEED_ELECTRIC_STARFRUIT;
+	const int slot = electric ? electricSlot : static_cast<int>(theSeedType);
+	const int row = slot / plantColumns - mPlantScroll;
+	if (row < 0 || row >= visibleRows)
+		return false;
+
+	x = slot % plantColumns * 52 + 26;
+	y = row * 78 + 92;
+	return electric ? mApp->mPlayerInfo->HasAlmanacEntry(PlayerInfo::ElectricStarfruit)
+	                : mApp->HasSeedType(theSeedType);
 }
 
 SeedType AlmanacDialog::SeedHitTest(int x, int y)
 {
 	if (mMouseVisible && mOpenPage == AlmanacPage::ALMANAC_PAGE_PLANTS)
 	{
-		for (SeedType aSeedType = SeedType::SEED_PEASHOOTER; aSeedType < NUM_ALMANAC_SEEDS; aSeedType = (SeedType)(aSeedType + 1))
+		for (int i = 0; i <= NUM_SEEDS_IN_CHOOSER; ++i)
 		{
-			if (mApp->HasSeedType(aSeedType))
+			SeedType aSeedType = AlmanacSeed(i);
+			int aSeedX, aSeedY;
+			if (GetSeedPosition(aSeedType, aSeedX, aSeedY))
 			{
-				int aSeedX, aSeedY;
-				GetSeedPosition(aSeedType, aSeedX, aSeedY);
 				Rect aSeedRect = aSeedType == SeedType::SEED_IMITATER ? Rect(aSeedX, aSeedY, 34, 46) : Rect(aSeedX, aSeedY, SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT);
 				if (aSeedRect.Contains(x, y)) return aSeedType;
 			}
@@ -585,6 +631,10 @@ bool AlmanacDialog::ZombieHasSilhouette(ZombieType theZombieType)
 // GOTY @Patoke: 0x404C50
 bool AlmanacDialog::ZombieIsShown(ZombieType theZombieType)
 {
+	if (theZombieType == ZOMBIE_OLIVE_GATLING)
+		return mApp->mPlayerInfo->HasAlmanacEntry(PlayerInfo::OliveGatling);
+
+
 	// 试玩模式下，仅展示潜水僵尸及其之前出现的僵尸
 	if (mApp->IsTrialStageLocked() && theZombieType > ZombieType::ZOMBIE_SNORKEL)
 		return false;
@@ -614,6 +664,10 @@ bool AlmanacDialog::ZombieIsShown(ZombieType theZombieType)
 // GOTY @Patoke: 0x404D50
 bool AlmanacDialog::ZombieHasDescription(ZombieType theZombieType)
 {
+	if (theZombieType == ZOMBIE_OLIVE_GATLING)
+		return mApp->mPlayerInfo->HasAlmanacEntry(PlayerInfo::OliveGatling);
+
+
 	int aLevel = mApp->mPlayerInfo->GetLevel();
 	int aStart = GetZombieDefinition(theZombieType).mStartingLevel;
 
@@ -636,15 +690,17 @@ bool AlmanacDialog::ZombieHasDescription(ZombieType theZombieType)
 	return aStart <= aLevel && (aStart != aLevel || gZombieDefeated[theZombieType]);
 }
 
-void AlmanacDialog::GetZombiePosition(ZombieType theZombieType, int& x, int& y)
+bool AlmanacDialog::GetZombiePosition(ZombieType theZombieType, int& x, int& y)
 {
-	if (theZombieType == ZombieType::ZOMBIE_BOSS)
-		x = 192, y = 486;
-	else
-	{
-		x = theZombieType % 5 * 85 + 22;
-		y = theZombieType / 5 * 80 + 86;
-	}
+	const bool olive = theZombieType == ZOMBIE_OLIVE_GATLING;
+	const int slot = static_cast<int>(theZombieType);
+	const int row = (olive ? oliveRow : slot / zombieColumns) - mZombieScroll;
+	if (row < 0 || row >= visibleRows || (olive && !ZombieIsShown(theZombieType)))
+		return false;
+
+	x = theZombieType == ZOMBIE_BOSS || olive ? 192 : slot % zombieColumns * 85 + 22;
+	y = row * 80 + 86;
+	return true;
 }
 
 // GOTY @Patoke: 0x404DD0
@@ -652,14 +708,13 @@ ZombieType AlmanacDialog::ZombieHitTest(int x, int y)
 {
 	if (mMouseVisible && mOpenPage == AlmanacPage::ALMANAC_PAGE_ZOMBIES)
 	{
-		for (int i = 0; i < NUM_ALMANAC_ZOMBIES; i++)
+		for (int i = 0; i <= oliveIndex; i++)
 		{
 			ZombieType aZombieType = GetZombieType(i);
 			// @Patoke: added IsShown check
-			if (aZombieType != ZombieType::ZOMBIE_INVALID && ZombieIsShown(aZombieType))
+			int aZombieX, aZombieY;
+			if (GetZombiePosition(aZombieType, aZombieX, aZombieY) && ZombieIsShown(aZombieType))
 			{
-				int aZombieX, aZombieY;
-				GetZombiePosition(aZombieType, aZombieX, aZombieY);
 				if (Rect(aZombieX, aZombieY, 76, 76).Contains(x, y))
 					return aZombieType;
 			}

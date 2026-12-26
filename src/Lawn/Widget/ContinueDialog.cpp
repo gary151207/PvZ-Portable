@@ -180,7 +180,7 @@ void ContinueDialog::ButtonDepress(int theId)
         else
         {
             mApp->KillBoard();
-            mApp->ShowChallengeScreen(ChallengePage::CHALLENGE_PAGE_CHALLENGE);
+            mApp->ShowChallengeScreen(mApp->GetMiniGamePage());
         }
     }
 }

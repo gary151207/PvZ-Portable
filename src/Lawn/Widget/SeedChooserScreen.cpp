@@ -41,6 +41,21 @@
 #include "../../Sexy.TodLib/TodStringFile.h"
 #include "widget/WidgetManager.h"
 
+namespace
+{
+	constexpr int chooserColumns = 8;
+	constexpr int visibleSeedRows = 6;
+	constexpr int firstExtraSlot = visibleSeedRows * chooserColumns;
+	constexpr int gridTop = 123;
+	constexpr int rowHeight = 70;
+
+	int GridSlot(int type)
+	{
+		// Skip the separate imitater button and non-plant packets in SeedType.
+		return type == SEED_ELECTRIC_STARFRUIT ? firstExtraSlot : type;
+	}
+}
+
 // GOTY @Patoke: 0x48E020
 SeedChooserScreen::SeedChooserScreen()
 {
@@ -157,8 +172,14 @@ SeedChooserScreen::SeedChooserScreen()
 	}
 
 	DBG_ASSERT(mApp->GetSeedsAvailable() < NUM_SEED_TYPES);
+	mRowScroll.ResizeScrollbar(445, gridTop, 36, visibleSeedRows * rowHeight - 42);
+	mRowScroll.SetPageSize(visibleSeedRows);
+	UpdateGridSize();
+	mRowScroll.SetVisible(false);
+	AddWidget(&mRowScroll);
+
 	memset(mChosenSeeds, 0, sizeof(mChosenSeeds));
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		aChosenSeed.mSeedType = aSeedType;
@@ -224,7 +245,7 @@ int SeedChooserScreen::PickFromWeightedArrayUsingSpecialRandSeed(TodWeightedArra
 void SeedChooserScreen::CrazyDavePickSeeds()
 {
 	TodWeightedArray aSeedArray[NUM_SEED_TYPES];
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		aSeedArray[aSeedType].mItem = aSeedType;
 		if (!mApp->HasSeedType(aSeedType) || SeedNotRecommendedToPick(aSeedType) || SeedNotAllowedToPick(aSeedType) || Plant::IsUpgrade(aSeedType) || 
@@ -271,7 +292,25 @@ void SeedChooserScreen::CrazyDavePickSeeds()
 	}
 }
 
-bool SeedChooserScreen::Has7Rows()
+int SeedChooserScreen::ChooserSeedLimit() const
+{
+	// Electric starfruit follows several special packets outside the standard grid.
+	return mApp->HasSeedType(SEED_ELECTRIC_STARFRUIT) ? NUM_SEED_TYPES : NUM_SEEDS_IN_CHOOSER;
+}
+
+void SeedChooserScreen::UpdateGridSize()
+{
+	// Keep the original five- and six-row layouts until an extra card is available.
+	if (mApp->HasSeedType(SEED_ELECTRIC_STARFRUIT))
+		mGridSlots = firstExtraSlot + 1;
+	else if (HasUpgradeRow())
+		mGridSlots = firstExtraSlot;
+	else
+		mGridSlots = firstExtraSlot - chooserColumns;
+	mRowScroll.SetMaxValue((mGridSlots + chooserColumns - 1) / chooserColumns);
+}
+
+bool SeedChooserScreen::HasUpgradeRow()
 {
 	// PlayerInfo* aPlayer = mApp->mPlayerInfo; // unused
 	if (mApp->HasFinishedAdventure() || mApp->mPlayerInfo->mPurchases[STORE_ITEM_PLANT_GATLINGPEA]) return true;
@@ -280,28 +319,48 @@ bool SeedChooserScreen::Has7Rows()
 	return false;
 }
 
+void SeedChooserScreen::MouseWheel(int theDelta)
+{
+	if (!mApp->mWidgetManager->mLastDownWidget && mMouseVisible && mChooseState == CHOOSE_NORMAL)
+		mRowScroll.Scroll(theDelta);
+}
+
+void SeedChooserScreen::ScrollPosition(int, double)
+{
+	// Finish pending moves before changing the destinations of the grid cards.
+	for (int i = 0; i < ChooserSeedLimit(); ++i)
+	{
+		ChosenSeed& seed = mChosenSeeds[i];
+		if (seed.mSeedState == SEED_FLYING_TO_CHOOSER || seed.mSeedState == SEED_FLYING_TO_BANK)
+			LandFlyingSeed(seed);
+		if (seed.mSeedState == SEED_IN_CHOOSER)
+			GetSeedPositionInChooser(i, seed.mX, seed.mY);
+	}
+	RemoveToolTip();
+	MarkDirty();
+}
+
+bool SeedChooserScreen::SeedInView(SeedType theType) const
+{
+	if (theType == SEED_IMITATER)
+		return true;
+	const int row = GridSlot(theType) / chooserColumns - mRowScroll.FirstRow();
+	return row >= 0 && row < visibleSeedRows;
+}
+
 void SeedChooserScreen::GetSeedPositionInChooser(int theIndex, int& x, int& y)
 {
 	if (theIndex == SEED_IMITATER)
 	{
 		x = mImitaterButton->mX;
 		y = mImitaterButton->mY;
+		return;
 	}
-	else
-	{
-		int aRow = theIndex / 8;
-		int aCol = theIndex % 8;
 
-		x = aCol * 53 + 22;
-		if (Has7Rows())
-		{
-			y = aRow * 70 + 123;
-		}
-		else
-		{
-			y = aRow * 73 + 128;
-		}
-	}
+	const int slot = GridSlot(theIndex);
+	const int row = slot / chooserColumns - mRowScroll.FirstRow();
+	x = (slot % chooserColumns) * 53 + 22;
+	y = mGridSlots >= firstExtraSlot ? gridTop + row * rowHeight : 128 + row * 73;
 }
 
 void SeedChooserScreen::GetSeedPositionInBank(int theIndex, int& x, int& y)
@@ -312,6 +371,7 @@ void SeedChooserScreen::GetSeedPositionInBank(int theIndex, int& x, int& y)
 
 SeedChooserScreen::~SeedChooserScreen()
 {
+	RemoveWidget(&mRowScroll);
 	if (mStartButton) delete mStartButton;
 	if (mRandomButton) delete mRandomButton;
 	if (mViewLawnButton) delete mViewLawnButton;
@@ -358,16 +418,13 @@ void SeedChooserScreen::Draw(Graphics* g)
 	// @Patoke: wrong local name
 	TodDrawString(g, "[CHOOSE_YOUR_PLANTS]", 229, 110, Sexy::FONT_DWARVENTODCRAFT18YELLOW, Color::White, DS_ALIGN_CENTER);
 
-	int aNumSeeds = Has7Rows() ? 48 : 40;
-	for (SeedType aSeedShadow = SEED_PEASHOOTER; aSeedShadow < aNumSeeds; aSeedShadow = (SeedType)(aSeedShadow + 1))
+	const int firstSlot = mRowScroll.FirstRow() * chooserColumns;
+	const int endSlot = std::min(mGridSlots, firstSlot + visibleSeedRows * chooserColumns);
+	for (int slot = firstSlot; slot < endSlot; ++slot)
 	{
+		SeedType aSeedShadow = slot == firstExtraSlot ? SEED_ELECTRIC_STARFRUIT : static_cast<SeedType>(slot);
 		int x, y;
 		GetSeedPositionInChooser(aSeedShadow, x, y);
-		if (aSeedShadow == SEED_IMITATER)
-		{
-			continue;
-		}
-
 		if (mApp->HasSeedType(aSeedShadow))
 		{
 			ChosenSeed& aChosenSeed = mChosenSeeds[aSeedShadow];
@@ -393,10 +450,11 @@ void SeedChooserScreen::Draw(Graphics* g)
 		}
 	}
 
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		ChosenSeedState aSeedState = aChosenSeed.mSeedState;
+		if (aSeedState == SEED_IN_CHOOSER && !SeedInView(aSeedType)) continue;
 		if (mApp->HasSeedType(aSeedType) && aSeedState != SEED_FLYING_TO_BANK && aSeedState != SEED_FLYING_TO_CHOOSER && 
 			aSeedState != SEED_PACKET_HIDDEN && (aSeedState == SEED_IN_CHOOSER || mBoard->mCutScene->mSeedChoosing))
 		{
@@ -417,7 +475,7 @@ void SeedChooserScreen::Draw(Graphics* g)
 	}
 
 	mImitaterButton->Draw(g);
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		ChosenSeedState aSeedState = aChosenSeed.mSeedState;
@@ -521,6 +579,7 @@ void SeedChooserScreen::UpdateCursor()
 
 void SeedChooserScreen::Update()
 {
+	mRowScroll.SetVisible(mMouseVisible && mChooseState == CHOOSE_NORMAL && mGridSlots > firstExtraSlot);
 	Widget::Update();
 
 	mLastMouseX = mApp->mWidgetManager->mLastMouseX;
@@ -529,7 +588,7 @@ void SeedChooserScreen::Update()
 	mSeedChooserAge++;
 	mToolTip->Update();
 
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		if (mApp->HasSeedType(aSeedType))
 		{
@@ -696,6 +755,7 @@ void SeedChooserScreen::OnStartButton()
 		!CheckSeedUpgrade(SEED_WINTERMELON, SEED_MELONPULT) || 
 		!CheckSeedUpgrade(SEED_TWINSUNFLOWER, SEED_SUNFLOWER) || 
 		!CheckSeedUpgrade(SEED_SPIKEROCK, SEED_SPIKEWEED) || 
+		!CheckSeedUpgrade(SEED_ELECTRIC_STARFRUIT, SEED_STARFRUIT) ||
 		!CheckSeedUpgrade(SEED_COBCANNON, SEED_KERNELPULT) || 
 		!CheckSeedUpgrade(SEED_GOLD_MAGNET, SEED_MAGNETSHROOM) || 
 		!CheckSeedUpgrade(SEED_GLOOMSHROOM, SEED_FUMESHROOM) || 
@@ -710,7 +770,7 @@ void SeedChooserScreen::PickRandomSeeds()
 	for (int anIndex = mSeedsInBank; anIndex < mBoard->mSeedBank->mNumPackets; anIndex++)
 	{
 		SeedType aSeedType;
-		do aSeedType = (SeedType)Rand(mApp->GetSeedsAvailable());
+		do aSeedType = (SeedType)Rand(mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT ? ChooserSeedLimit() : mApp->GetSeedsAvailable());
 		while (!mApp->HasSeedType(aSeedType) || aSeedType == SEED_IMITATER || mChosenSeeds[aSeedType].mSeedState != SEED_IN_CHOOSER);
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		aChosenSeed.mTimeStartMotion = 0;
@@ -722,7 +782,7 @@ void SeedChooserScreen::PickRandomSeeds()
 		aChosenSeed.mSeedIndexInBank = anIndex;
 		mSeedsInBank++;
 	}
-	for (SeedType aSeedFlying = SEED_PEASHOOTER; aSeedFlying < NUM_SEEDS_IN_CHOOSER; aSeedFlying = (SeedType)(aSeedFlying + 1))
+	for (SeedType aSeedFlying = SEED_PEASHOOTER; aSeedFlying < ChooserSeedLimit(); aSeedFlying = (SeedType)(aSeedFlying + 1))
 		LandFlyingSeed(mChosenSeeds[aSeedFlying]);
 	CloseSeedChooser();
 }
@@ -762,7 +822,7 @@ void SeedChooserScreen::ButtonDepress(int theId)
 		UpdateCursor();
 		mApp->DoNewOptions(false);
 	}
-	else if (mApp->GetSeedsAvailable() >= mBoard->mSeedBank->mNumPackets)
+	else if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT || mApp->GetSeedsAvailable() >= mBoard->mSeedBank->mNumPackets)
 	{
 		if (theId == SeedChooserScreen::SeedChooserScreen_Start)
 			OnStartButton();
@@ -775,10 +835,11 @@ SeedType SeedChooserScreen::SeedHitTest(int x, int y)
 {
 	if (mMouseVisible)
 	{
-		for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+		for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 		{
 			ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 			if (!mApp->HasSeedType(aSeedType) || aChosenSeed.mSeedState == SEED_PACKET_HIDDEN) continue;
+			if (aChosenSeed.mSeedState == SEED_IN_CHOOSER && !SeedInView(aSeedType)) continue;
 			if (Rect(aChosenSeed.mX, aChosenSeed.mY, SEED_PACKET_WIDTH, SEED_PACKET_HEIGHT).Contains(x, y)) return aSeedType;
 		}
 	}
@@ -787,7 +848,7 @@ SeedType SeedChooserScreen::SeedHitTest(int x, int y)
 
 SeedType SeedChooserScreen::FindSeedInBank(int theIndexInBank)
 {
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		if (mApp->HasSeedType(aSeedType))
 		{
@@ -807,6 +868,11 @@ void SeedChooserScreen::EnableStartButton(bool theEnabled)
 
 void SeedChooserScreen::ClickedSeedInBank(ChosenSeed& theChosenSeed)
 {
+	if (!SeedInView(theChosenSeed.mSeedType))
+	{
+		const int row = GridSlot(theChosenSeed.mSeedType) / chooserColumns;
+		mRowScroll.SetValue(row < mRowScroll.FirstRow() ? row : row - visibleSeedRows + 1);
+	}
 	for (int anIndex = theChosenSeed.mSeedIndexInBank + 1; anIndex < mBoard->mSeedBank->mNumPackets; anIndex++)
 	{
 		SeedType aSeedType = FindSeedInBank(anIndex);
@@ -989,7 +1055,7 @@ void SeedChooserScreen::MouseDown(int x, int y, int theClickCount)
 
 	if (mSeedsInFlight > 0)
 	{
-		for (int i = 0; i < NUM_SEEDS_IN_CHOOSER; i++)
+		for (int i = 0; i < ChooserSeedLimit(); i++)
 		{
 			LandFlyingSeed(mChosenSeeds[i]);
 		}
@@ -1081,7 +1147,7 @@ void SeedChooserScreen::MouseDown(int x, int y, int theClickCount)
 
 bool SeedChooserScreen::PickedPlantType(SeedType theSeedType)
 {
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		if (aChosenSeed.mSeedState == SEED_IN_BANK)
@@ -1131,7 +1197,8 @@ void SeedChooserScreen::KeyChar(char theChar)
 
 void SeedChooserScreen::UpdateAfterPurchase()
 {
-	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < NUM_SEEDS_IN_CHOOSER; aSeedType = (SeedType)(aSeedType + 1))
+	UpdateGridSize();
+	for (SeedType aSeedType = SEED_PEASHOOTER; aSeedType < ChooserSeedLimit(); aSeedType = (SeedType)(aSeedType + 1))
 	{
 		ChosenSeed& aChosenSeed = mChosenSeeds[aSeedType];
 		if (aChosenSeed.mSeedState == SEED_IN_BANK)

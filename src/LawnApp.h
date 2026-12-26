@@ -272,6 +272,7 @@ public:
 	static std::string				GetStageString(int theLevel);
 	/*inline*/ void					KillChallengeScreen();
 	void							ShowChallengeScreen(ChallengePage thePage);
+	ChallengePage					GetMiniGamePage();
 	ChallengeDefinition&			GetCurrentChallengeDef();
 	void							CheckForGameEnd();
 	virtual void					CloseRequestAsync();

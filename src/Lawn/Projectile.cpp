@@ -1300,26 +1300,32 @@ void Projectile::DoImpact(Zombie* theZombie)
 
 void Projectile::UpdateElectricStar()
 {
-	constexpr float aRadialSpeed = 2.4f;
+	constexpr float aSlowdown = 1.5f;
+	constexpr float aRadialSpeed = 2.4f / aSlowdown;
 	constexpr float aLightningRadius = 1.5f * 80.0f;
 
 	// Advance by the difference between two points on the expanding spiral.
 	const float aPreviousRadius = aRadialSpeed * (mProjectileAge - 1);
 	const float aRadius = aPreviousRadius + aRadialSpeed;
-	const float aPreviousAngle = mRotation;
-	mRotation += mRotationSpeed;
-	mPosX += aRadius * std::cos(mRotation) - aPreviousRadius * std::cos(aPreviousAngle);
-	mPosY += aRadius * std::sin(mRotation) - aPreviousRadius * std::sin(aPreviousAngle);
+	const float aOriginX = mPosX - aPreviousRadius * std::cos(mRotation);
+	const float aOriginY = mPosY - aPreviousRadius * std::sin(mRotation);
+	mRotation += mRotationSpeed / aSlowdown;
+	mPosX = aOriginX + aRadius * std::cos(mRotation);
+	mPosY = aOriginY + aRadius * std::sin(mRotation);
 	mX = static_cast<int>(mPosX);
 	mY = static_cast<int>(mPosY);
 	const float aCenterX = mPosX + mWidth * 0.5f;
 	const float aCenterY = mPosY + mHeight * 0.5f;
 	mRow = mBoard->PixelToGridYKeepOnBoard(aCenterX, aCenterY);
 	mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0);
-	// Let the full rotating sprite clear the screen before removing it.
-	const float aSpriteRadius = std::hypot(mWidth * 0.5f, mHeight * 0.5f);
-	if (aCenterX - aSpriteRadius >= WIDE_BOARD_WIDTH || aCenterX + aSpriteRadius <= 0 ||
-		aCenterY - aSpriteRadius >= BOARD_HEIGHT || aCenterY + aSpriteRadius <= 0)
+
+	// A spiral can return after crossing an edge. Retire it only once the
+	// entire board is inside the expanding circle, including the lightning reach.
+	const float aPivotX = aOriginX + mWidth * 0.5f;
+	const float aPivotY = aOriginY + mHeight * 0.5f;
+	const float aFarX = std::max(aPivotX, WIDE_BOARD_WIDTH - aPivotX);
+	const float aFarY = std::max(aPivotY, BOARD_HEIGHT - aPivotY);
+	if (aRadius > std::hypot(aFarX, aFarY) + aLightningRadius)
 	{
 		Die();
 		return;
@@ -1362,7 +1368,7 @@ void Projectile::DrawElectricStar(Graphics* g)
 	SexyTransform2D aTransform;
 	TodScaleRotateTransformMatrix(aTransform, mPosX + aWidth * 0.5f + mBoard->mX,
 		mPosY + aHeight * 0.5f + mBoard->mY, mRotation, 1.0f, 1.0f);
-	TodBltMatrix(g, aImage, aTransform, g->mClipRect, Color(64, 174, 255),
+	TodBltMatrix(g, aImage, aTransform, g->mClipRect, Color(172, 235, 255),
 		g->mDrawMode, Rect(0, 0, aWidth, aHeight));
 
 	if (mProjectileAge % ELECTRIC_STAR_LIGHTNING_INTERVAL >= 6)

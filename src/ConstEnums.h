@@ -147,7 +147,8 @@ enum ChallengePage : int32_t
     CHALLENGE_PAGE_CHALLENGE = 1,
     CHALLENGE_PAGE_LIMBO = 2,
     CHALLENGE_PAGE_PUZZLE = 3,
-    MAX_CHALLANGE_PAGES = 4
+    CHALLENGE_PAGE_TRAVEL = 4,
+    MAX_CHALLANGE_PAGES = 5
 };
 enum ChallengeState : int32_t
 {
@@ -458,6 +459,7 @@ enum GameMode : int32_t
     GAMEMODE_INTRO,
     // +Gaga: 本地联机对战。追加在末尾，避免移动已有模式在存档/挑战记录中的数值。
     GAMEMODE_CHALLENGE_VERSUS,
+    GAMEMODE_TRAVEL_STARFRUIT,
     NUM_GAME_MODES
 };
 enum GameObjectType : int32_t

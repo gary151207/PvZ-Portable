@@ -27,7 +27,7 @@
 	<String id="ELECTRIC_GATLING_PEA_TOOLTIP">由机枪射手升级而成的究极形态：每一发都是电能豌豆（接触持续伤害、无限穿透）。其余机制与机枪射手完全一致。</String>
 	<String id="OLIVE_GATLING_ZOMBIE">橄榄机枪僵尸</String>
 	<String id="OLIVE_GATLING_ZOMBIE_DESCRIPTION">{SHORTLINE}&cr;{KEYWORD}强度：{STAT}很高&cr;{KEYWORD}速度：{STAT}快&cr;{KEYWORD}特点：{STAT}每次连射四颗豌豆&cr;{SHORTLINE}&cr;{FLAVOR}他一直想当四分卫，可教练说他传球太快，队友一个也接不住。</String>
-	<String id="ELECTRIC_STARFRUIT">电能星星果</String>
+	<String id="ELECTRIC_STARFRUIT">电能杨桃</String>
 	<String id="ELECTRIC_STARFRUIT_TOOLTIP">升级星星果，每3秒发射一轮蓝色螺旋电能星星</String>
 	<String id="REQUIRES_STARFRUIT">需要星星果</String>
 	<String id="ADVICE_PLANT_NEEDS_STARFRUIT">请先种下星星果！</String>

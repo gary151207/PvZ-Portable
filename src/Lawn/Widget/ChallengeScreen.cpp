@@ -22,6 +22,7 @@
 #include "GameButton.h"
 #include "../../LawnApp.h"
 #include "../System/Music.h"
+#include "../SeedPacket.h"
 #include "ChallengeScreen.h"
 #include "../../Resources.h"
 #include "../ToolTipWidget.h"
@@ -32,6 +33,18 @@
 #include "misc/Debug.h"
 #include "../../Sexy.TodLib/TodStringFile.h"
 #include "widget/WidgetManager.h"
+#include <algorithm>
+
+namespace
+{
+	constexpr int miniGameX = 38;
+	constexpr int miniGameY = 93;
+	constexpr int rowSpacing = 119;
+	constexpr int visibleRows = 4;
+	constexpr int travelRow = 4;
+	constexpr int cardWidth = 104;
+	constexpr int cardHeight = 115;
+}
 
 ChallengeDefinition gChallengeDefs[NUM_CHALLENGE_MODES] = {
 	{ GameMode::GAMEMODE_SURVIVAL_NORMAL_STAGE_1,              0,   ChallengePage::CHALLENGE_PAGE_SURVIVAL,    0,  0,  "[SURVIVAL_DAY_NORMAL]" },
@@ -107,7 +120,8 @@ ChallengeDefinition gChallengeDefs[NUM_CHALLENGE_MODES] = {
 	{ GameMode::GAMEMODE_UPSELL,                               10,  ChallengePage::CHALLENGE_PAGE_LIMBO,       3,  4,  "Upsell" },
 	{ GameMode::GAMEMODE_INTRO,                                10,  ChallengePage::CHALLENGE_PAGE_LIMBO,       2,  3,  "Intro" },
 	// +Gaga: 本地联机对战（入口在主菜单，不在挑战页展示）
-	{ GameMode::GAMEMODE_CHALLENGE_VERSUS,                     0,   ChallengePage::CHALLENGE_PAGE_LIMBO,       3,  1,  "本地联机对战" }
+	{ GameMode::GAMEMODE_CHALLENGE_VERSUS,                     0,   ChallengePage::CHALLENGE_PAGE_LIMBO,       3,  1,  "本地联机对战" },
+	{ GameMode::GAMEMODE_TRAVEL_STARFRUIT, 0, ChallengePage::CHALLENGE_PAGE_TRAVEL, 0, 0, "电能杨桃" }
 };
 
 // GOTY @Patoke: 0x430810
@@ -127,7 +141,8 @@ ChallengeScreen::ChallengeScreen(LawnApp* theApp, ChallengePage thePage)
 	for (std::string& resource : mLoadedResourceNames)
 		TodLoadResources(resource.c_str());
 
-	mBackButton = MakeNewButton(ChallengeScreen::ChallengeScreen_Back, this, "[BACK_TO_MENU]", nullptr, Sexy::IMAGE_SEEDCHOOSER_BUTTON2, 
+	mBackButton = MakeNewButton(ChallengeScreen::ChallengeScreen_Back, this,
+		mPageIndex == CHALLENGE_PAGE_TRAVEL ? "返回小游戏" : "[BACK_TO_MENU]", nullptr, Sexy::IMAGE_SEEDCHOOSER_BUTTON2,
 		Sexy::IMAGE_SEEDCHOOSER_BUTTON2_GLOW, Sexy::IMAGE_SEEDCHOOSER_BUTTON2_GLOW);
 	mBackButton->mTextDownOffsetX = 1;
 	mBackButton->mTextDownOffsetY = 1;
@@ -140,6 +155,13 @@ ChallengeScreen::ChallengeScreen(LawnApp* theApp, ChallengePage thePage)
 		ButtonWidget* aPageButton = new ButtonWidget(ChallengeScreen::ChallengeScreen_Page + aPageIdx, this);
 		aPageButton->mDoFinger = true;
 		mPageButton[aPageIdx] = aPageButton;
+		if (aPageIdx == CHALLENGE_PAGE_TRAVEL)
+		{
+			// The page link uses the same hit area and custom drawing as a level.
+			aPageButton->mBtnNoDraw = true;
+			aPageButton->Resize(miniGameX, miniGameY + travelRow * rowSpacing, cardWidth, cardHeight);
+			continue;
+		}
 		if (aPageIdx == CHALLENGE_PAGE_LIMBO)
 			aPageButton->mLabel = TodStringTranslate("Limbo Page");
 		else
@@ -151,8 +173,6 @@ ChallengeScreen::ChallengeScreen(LawnApp* theApp, ChallengePage thePage)
 		aPageButton->mColors[ButtonWidget::COLOR_LABEL] = Color(255, 240, 0);
 		aPageButton->mColors[ButtonWidget::COLOR_LABEL_HILITE] = Color(220, 220, 0);
 		aPageButton->Resize(200 + 100 * aPageIdx, 540, 100, 75);
-		if (!ShowPageButtons() || aPageIdx == CHALLENGE_PAGE_SURVIVAL || aPageIdx == CHALLENGE_PAGE_PUZZLE)
-			aPageButton->mVisible = false;
 	}
 	
 	for (int aChallengeMode = 0; aChallengeMode < NUM_CHALLENGE_MODES; aChallengeMode++)
@@ -162,8 +182,8 @@ ChallengeScreen::ChallengeScreen(LawnApp* theApp, ChallengePage thePage)
 		mChallengeButtons[aChallengeMode] = aChallengeButton;
 		aChallengeButton->mDoFinger = true;
 		aChallengeButton->mFrameNoDraw = true;
-		if (aChlDef.mPage == CHALLENGE_PAGE_CHALLENGE || aChlDef.mPage == CHALLENGE_PAGE_LIMBO || aChlDef.mPage == CHALLENGE_PAGE_PUZZLE)
-			aChallengeButton->Resize(38 + aChlDef.mCol * 155, 93 + aChlDef.mRow * 119, 104, 115);
+		if (aChlDef.mPage == CHALLENGE_PAGE_TRAVEL || aChlDef.mPage == CHALLENGE_PAGE_CHALLENGE || aChlDef.mPage == CHALLENGE_PAGE_LIMBO || aChlDef.mPage == CHALLENGE_PAGE_PUZZLE)
+			aChallengeButton->Resize(miniGameX + aChlDef.mCol * 155, miniGameY + aChlDef.mRow * rowSpacing, cardWidth, cardHeight);
 		else
 			aChallengeButton->Resize(38 + aChlDef.mCol * 155, 125 + aChlDef.mRow * 145, 104, 115);
 		if (MoreTrophiesNeeded(aChallengeMode))
@@ -176,7 +196,13 @@ ChallengeScreen::ChallengeScreen(LawnApp* theApp, ChallengePage thePage)
 	mToolTip = new ToolTipWidget();
 	mToolTip->mCenter = true;
 	mToolTip->mVisible = false;
-	UpdateButtons();
+	mRowScroll.ResizeScrollbar(765, miniGameY, 34, rowSpacing * (visibleRows - 1) + cardHeight);
+	mRowScroll.SetMaxValue(travelRow + 1);
+	mRowScroll.SetPageSize(visibleRows);
+	if (thePage == CHALLENGE_PAGE_TRAVEL)
+		mRowScroll.GoToBottom();
+	else
+		UpdateButtons();
 	
 	if (mApp->mGameMode != GAMEMODE_UPSELL || mApp->mGameScene != SCENE_LEVEL_INTRO)
 		mApp->mMusic->MakeSureMusicIsPlaying(MUSIC_TUNE_CHOOSE_YOUR_SEEDS);
@@ -334,7 +360,7 @@ int ChallengeScreen::MoreTrophiesNeeded(int theChallengeIndex)
 		else
 		{
 			int aNumTrophies = mApp->GetNumTrophies(aDef.mPage);
-			if (aDef.mPage == CHALLENGE_PAGE_LIMBO)
+			if (aDef.mPage == CHALLENGE_PAGE_LIMBO || aDef.mPage == CHALLENGE_PAGE_TRAVEL)
 			{
 				return 0;
 			}
@@ -363,23 +389,55 @@ bool ChallengeScreen::ShowPageButtons()
 	return mApp->mTodCheatKeys && mPageIndex != CHALLENGE_PAGE_SURVIVAL && mPageIndex != CHALLENGE_PAGE_PUZZLE;
 }
 
+void ChallengeScreen::MouseWheel(int theDelta)
+{
+	if (mPageIndex != CHALLENGE_PAGE_CHALLENGE || !theDelta || mApp->mWidgetManager->mLastDownWidget)
+		return;
+
+	mRowScroll.Scroll(theDelta);
+}
+
+void ChallengeScreen::ScrollPosition(int, double)
+{
+	UpdateButtons();
+	MarkDirty();
+}
+
 void ChallengeScreen::UpdateButtons()
 {
+	mRowScroll.SetVisible(mPageIndex == CHALLENGE_PAGE_CHALLENGE);
+	const int firstRow = mRowScroll.FirstRow();
 	for (int aChallengeMode = 0; aChallengeMode < NUM_CHALLENGE_MODES; aChallengeMode++)
 	{
 		ChallengeDefinition& aDef = GetChallengeDefinition(aChallengeMode);
 		// +Gaga: 联机对战只保留主菜单入口，不在 Limbo 页（也不占用生存无尽的位置）
-		mChallengeButtons[aChallengeMode]->mVisible =
-			aDef.mPage == mPageIndex && aDef.mChallengeMode != GameMode::GAMEMODE_CHALLENGE_VERSUS;
+		ButtonWidget* button = mChallengeButtons[aChallengeMode];
+		bool visible = aDef.mPage == mPageIndex && aDef.mChallengeMode != GameMode::GAMEMODE_CHALLENGE_VERSUS;
+		if (visible && mPageIndex == CHALLENGE_PAGE_CHALLENGE)
+		{
+			const int row = aDef.mRow - firstRow;
+			visible = row >= 0 && row < visibleRows;
+			button->Move(button->mX, miniGameY + row * rowSpacing);
+		}
+		button->SetVisible(visible);
 	}
 	for (int aPage = 0; aPage < MAX_CHALLANGE_PAGES; aPage++)
 	{
 		ButtonWidget* aPageButton = mPageButton[aPage];
 
-#ifdef _PVZ_LIMBO_PAGE
-		aPageButton->mVisible = true;
-#endif
+		if (aPage == CHALLENGE_PAGE_TRAVEL)
+		{
+			const int row = travelRow - firstRow;
+			aPageButton->Move(miniGameX, miniGameY + row * rowSpacing);
+			aPageButton->SetVisible(mPageIndex == CHALLENGE_PAGE_CHALLENGE && row >= 0 && row < visibleRows);
+			continue;
+		}
 
+		bool visible = ShowPageButtons() && aPage != CHALLENGE_PAGE_SURVIVAL && aPage != CHALLENGE_PAGE_PUZZLE;
+#ifdef _PVZ_LIMBO_PAGE
+		visible = true;
+#endif
+		aPageButton->SetVisible(visible && mPageIndex != CHALLENGE_PAGE_TRAVEL);
 		if (aPage == mPageIndex)
 		{
 			aPageButton->mColors[ButtonWidget::COLOR_LABEL] = Color(64, 64, 64);
@@ -400,6 +458,49 @@ int ChallengeScreen::AccomplishmentsNeeded(int theChallengeIndex)
 	if (mApp->IsSurvivalEndless(aGameMode) && aTrophiesNeeded <= 3 && mApp->GetNumTrophies(CHALLENGE_PAGE_SURVIVAL) < 10 &&
 		mApp->HasFinishedAdventure() && !mApp->IsTrialStageLocked()) aTrophiesNeeded = 1;
 	return mCheatEnableChallenges ? 0 : aTrophiesNeeded;
+}
+
+void ChallengeScreen::DrawCardFrame(Graphics* g, int aPosX, int aPosY, bool aHighLight, const std::string& aName)
+{
+	g->SetColorizeImages(false);
+	g->DrawImage(aHighLight ? Sexy::IMAGE_CHALLENGE_WINDOW : Sexy::IMAGE_CHALLENGE_WINDOW_HIGHLIGHT, aPosX - 6, aPosY - 2);
+
+	// ============================================================================================
+	// ▲ 绘制小游戏的名称
+	// ============================================================================================
+	Color aTextColor = aHighLight ? Color(250, 40, 40) : Color(42, 42, 90);
+	int aNameLen = aName.size();
+	int aAutoWrapNum = mApp->GetInteger("CHALLENGE_SCREEN_BUTTON_AUTO_WRAP_NUM", 13);
+	if (aNameLen < aAutoWrapNum)
+	{
+		TodDrawString(g, aName, aPosX + 52, aPosY + 96, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
+	}
+	else
+	{
+		// 先尝试在名称字符串的后半段取空格以将字符串分隔为两行，若后半段中无空格则在整个字符串中寻找空格
+		int aHalfPos = mPageIndex == CHALLENGE_PAGE_SURVIVAL ? 7 : (aNameLen / 2 - 1);
+		const char* aSpacedChar = strchr(aName.c_str() + aHalfPos, ' ');
+		if (aSpacedChar == nullptr)
+		{
+			aSpacedChar = strchr(aName.c_str(), ' ');
+		}
+
+		// 分别计算取得两行文本的长度
+		int aLine1Len = aNameLen;
+		int aLine2Len = 0;
+		if (aSpacedChar != nullptr)
+		{
+			aLine1Len = aSpacedChar - aName.c_str();
+			aLine2Len = aNameLen - aLine1Len - 1;
+		}
+
+		// 分别绘制两行文本字符串
+		TodDrawString(g, aName.substr(0, aLine1Len), aPosX + 52, aPosY + 88, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
+		if (aLine2Len > 0)
+		{
+			TodDrawString(g, aName.substr(aLine1Len + 1, aLine2Len), aPosX + 52, aPosY + 102, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
+		}
+	}
 }
 
 void ChallengeScreen::DrawButton(Graphics* g, int theChallengeIndex)
@@ -440,7 +541,11 @@ void ChallengeScreen::DrawButton(Graphics* g, int theChallengeIndex)
 				g->SetColorizeImages(true);
 			}
 
-			if (mPageIndex == CHALLENGE_PAGE_SURVIVAL)
+			if (mPageIndex == CHALLENGE_PAGE_TRAVEL)
+			{
+				DrawSeedPacket(g, aPosX + 27, aPosY + 6, SEED_ELECTRIC_STARFRUIT, SEED_NONE, 0, 255, false, false);
+			}
+			else if (mPageIndex == CHALLENGE_PAGE_SURVIVAL)
 			{
 				g->DrawImageCel(Sexy::IMAGE_SURVIVAL_THUMBNAILS, aPosX + 13, aPosY + 4, aDef.mChallengeIconIndex);
 			}
@@ -453,51 +558,12 @@ void ChallengeScreen::DrawButton(Graphics* g, int theChallengeIndex)
 			// ▲ 绘制小游戏按钮边框
 			// ============================================================================================
 			bool aHighLight = aChallengeButton->mIsOver && theChallengeIndex != mUnlockChallengeIndex;
-			g->SetColorizeImages(false);
-			g->DrawImage(aHighLight ? Sexy::IMAGE_CHALLENGE_WINDOW : Sexy::IMAGE_CHALLENGE_WINDOW_HIGHLIGHT, aPosX - 6, aPosY - 2);
-
-			// ============================================================================================
-			// ▲ 绘制小游戏的名称
-			// ============================================================================================
-			Color aTextColor = aHighLight ? Color(250, 40, 40) : Color(42, 42, 90);
 			std::string aName = TodStringTranslate(aDef.mChallengeName);
 			if (aChallengeButton->mDisabled || (theChallengeIndex == mUnlockChallengeIndex && mUnlockState == UNLOCK_SHAKING))
 			{
 				aName = "?";
 			}
-
-			int aNameLen = aName.size();
-			int aAutoWrapNum = mApp->GetInteger("CHALLENGE_SCREEN_BUTTON_AUTO_WRAP_NUM", 13);
-			if (aNameLen < aAutoWrapNum)
-			{
-				TodDrawString(g, aName, aPosX + 52, aPosY + 96, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
-			}
-			else
-			{
-				// 先尝试在名称字符串的后半段取空格以将字符串分隔为两行，若后半段中无空格则在整个字符串中寻找空格
-				int aHalfPos = (mPageIndex == CHALLENGE_PAGE_SURVIVAL && !aChallengeButton->mDisabled) ? 7 : (aNameLen / 2 - 1);
-				const char* aSpacedChar = strchr(aName.c_str() + aHalfPos, ' ');
-				if (aSpacedChar == nullptr)
-				{
-					aSpacedChar = strchr(aName.c_str(), ' ');
-				}
-
-				// 分别计算取得两行文本的长度
-				int aLine1Len = aNameLen;
-				int aLine2Len = 0;
-				if (aSpacedChar != nullptr)
-				{
-					aLine1Len = aSpacedChar - aName.c_str();
-					aLine2Len = aNameLen - aLine1Len - 1;
-				}
-
-				// 分别绘制两行文本字符串
-				TodDrawString(g, aName.substr(0, aLine1Len), aPosX + 52, aPosY + 88, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
-				if (aLine2Len > 0)
-				{
-					TodDrawString(g, aName.substr(aLine1Len + 1, aLine2Len), aPosX + 52, aPosY + 102, Sexy::FONT_BRIANNETOD12, aTextColor, DS_ALIGN_CENTER);
-				}
-			}
+			DrawCardFrame(g, aPosX, aPosY, aHighLight, aName);
 
 			// ============================================================================================
 			// ▲ 绘制关卡锁定或关卡完成的贴图以及关卡最高记录的文本等
@@ -553,12 +619,13 @@ void ChallengeScreen::Draw(Graphics* g)
 	g->DrawImage(Sexy::IMAGE_CHALLENGE_BACKGROUND, 0, 0);
 
 	std::string aTitleString =
+		mPageIndex == CHALLENGE_PAGE_TRAVEL ? "旅行冒险" :
 		mPageIndex == CHALLENGE_PAGE_SURVIVAL ? "[PICK_AREA]" : 
 		mPageIndex == CHALLENGE_PAGE_PUZZLE ? "[SCARY_POTTER]" : "[PICK_CHALLENGE]";
 	TodDrawString(g, aTitleString, 400, 58, Sexy::FONT_HOUSEOFTERROR28, Color(220, 220, 220), DS_ALIGN_CENTER);
 
 	int aTrophiesGot = mApp->GetNumTrophies(mPageIndex);
-	int aTrophiesTotal = mPageIndex == CHALLENGE_PAGE_SURVIVAL ? 10 : mPageIndex == CHALLENGE_PAGE_CHALLENGE ? 20 : mPageIndex == CHALLENGE_PAGE_PUZZLE ? 18 : 0;
+	int aTrophiesTotal = mPageIndex == CHALLENGE_PAGE_SURVIVAL ? 10 : mPageIndex == CHALLENGE_PAGE_CHALLENGE ? 20 : mPageIndex == CHALLENGE_PAGE_PUZZLE ? 18 : mPageIndex == CHALLENGE_PAGE_TRAVEL ? 1 : 0;
 	if (aTrophiesTotal > 0)
 	{
 		std::string aTrophyString = StrFormat("%d/%d", aTrophiesGot, aTrophiesTotal);
@@ -569,6 +636,14 @@ void ChallengeScreen::Draw(Graphics* g)
 	for (int aChallengeMode = 0; aChallengeMode < NUM_CHALLENGE_MODES; aChallengeMode++)
 		DrawButton(g, aChallengeMode);
 
+	ButtonWidget* travel = mPageButton[CHALLENGE_PAGE_TRAVEL];
+	if (travel->mVisible)
+	{
+		const int x = travel->mX + (travel->mIsDown ? 1 : 0);
+		const int y = travel->mY + (travel->mIsDown ? 1 : 0);
+		g->DrawImageCel(Sexy::IMAGE_SURVIVAL_THUMBNAILS, x + 13, y + 4, 0);
+		DrawCardFrame(g, x, y, travel->mIsOver, "旅行冒险");
+	}
 	mToolTip->Draw(g);
 }
 
@@ -608,6 +683,7 @@ void ChallengeScreen::AddedToManager(WidgetManager* theWidgetManager)
 {
 	Widget::AddedToManager(theWidgetManager);
 	AddWidget(mBackButton);
+	AddWidget(&mRowScroll);
 	for (ButtonWidget* aButton : mPageButton) AddWidget(aButton);
 	for (ButtonWidget* aButton : mChallengeButtons) AddWidget(aButton);
 }
@@ -616,6 +692,7 @@ void ChallengeScreen::RemovedFromManager(WidgetManager* theWidgetManager)
 {
 	Widget::RemovedFromManager(theWidgetManager);
 	RemoveWidget(mBackButton);
+	RemoveWidget(&mRowScroll);
 	for (ButtonWidget* aButton : mPageButton) RemoveWidget(aButton);
 	for (ButtonWidget* aButton : mChallengeButtons) RemoveWidget(aButton);
 }
@@ -630,8 +707,18 @@ void ChallengeScreen::ButtonDepress(int theId)
 {
 	if (theId == ChallengeScreen::ChallengeScreen_Back)
 	{
-		mApp->KillChallengeScreen();
-		mApp->DoBackToMain();
+		if (mPageIndex == CHALLENGE_PAGE_TRAVEL)
+		{
+			mPageIndex = CHALLENGE_PAGE_CHALLENGE;
+			mBackButton->SetLabel("[BACK_TO_MENU]");
+			UpdateButtons();
+		}
+		else
+		{
+			mApp->KillChallengeScreen();
+			mApp->DoBackToMain();
+		}
+		return;
 	}
 
 	int aChallengeMode = theId - ChallengeScreen::ChallengeScreen_Mode;
@@ -642,9 +729,10 @@ void ChallengeScreen::ButtonDepress(int theId)
 	}
 
 	int aPageIndex = theId - ChallengeScreen::ChallengeScreen_Page;
-	if (aPageIndex >= 0 && aPageIndex < 4)
+	if (aPageIndex >= 0 && aPageIndex < MAX_CHALLANGE_PAGES)
 	{
 		mPageIndex = (ChallengePage)aPageIndex;
+		mBackButton->SetLabel(mPageIndex == CHALLENGE_PAGE_TRAVEL ? "返回小游戏" : "[BACK_TO_MENU]");
 		UpdateButtons();
 	}
 }

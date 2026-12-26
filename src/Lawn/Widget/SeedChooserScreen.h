@@ -23,6 +23,7 @@
 #define __SEEDCHOOSERSCREEN_H__
 
 #include "../../ConstEnums.h"
+#include "RowScrollbar.h"
 #include "../../Sexy.TodLib/TodCommon.h"
 #include "widget/Widget.h"
 using namespace Sexy;
@@ -56,7 +57,7 @@ public:
     bool                    mCrazyDavePicked;
 };
 
-class SeedChooserScreen : public Widget
+class SeedChooserScreen : public Widget, public ScrollListener
 {
 private:
     enum
@@ -91,6 +92,8 @@ public:
     int                     mLastMouseY;
     SeedChooserState        mChooseState;
     int                     mViewLawnTime;
+    RowScrollbar            mRowScroll{this};
+    int                     mGridSlots = 0;
 
 public:
     SeedChooserScreen();
@@ -98,7 +101,12 @@ public:
 
     static /*inline*/ int   PickFromWeightedArrayUsingSpecialRandSeed(TodWeightedArray* theArray, int theCount, MTRand& theLevelRNG);
     void                    CrazyDavePickSeeds();
-    bool                    Has7Rows();
+    bool                    HasUpgradeRow();
+    void                    UpdateGridSize();
+    int                     ChooserSeedLimit() const;
+    bool                    SeedInView(SeedType theType) const;
+    void                    ScrollPosition(int theId, double thePosition) override;
+    void                    MouseWheel(int theDelta) override;
     void                    GetSeedPositionInChooser(int theIndex, int& x, int& y);
     /*inline*/ void         GetSeedPositionInBank(int theIndex, int& x, int& y);
     /*inline*/ unsigned int SeedNotRecommendedToPick(SeedType theSeedType);

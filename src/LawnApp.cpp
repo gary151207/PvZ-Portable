@@ -658,6 +658,12 @@ void LawnApp::KillCreditScreen()
 }
 
 // GOTY @Patoke: 0x452EC0
+ChallengePage LawnApp::GetMiniGamePage()
+{
+	return IsChallengeMode() && GetCurrentChallengeDef().mPage == CHALLENGE_PAGE_TRAVEL ?
+		CHALLENGE_PAGE_TRAVEL : CHALLENGE_PAGE_CHALLENGE;
+}
+
 void LawnApp::ShowChallengeScreen(ChallengePage thePage)
 {
 	mGameScene = GameScenes::SCENE_CHALLENGE;
@@ -1663,7 +1669,9 @@ bool LawnApp::UpdatePlayerProfileForFinishingLevel()
 		aUnlockedNewChallenge = !HasBeatenChallenge(mGameMode);
 		mPlayerInfo->mChallengeRecords[GetCurrentChallengeIndex()]++;
 
-		if (aUnlockedNewChallenge && HasFinishedAdventure())
+		if (GetMiniGamePage() == CHALLENGE_PAGE_TRAVEL && aUnlockedNewChallenge)
+			mPlayerInfo->UnlockAlmanacEntry(PlayerInfo::ElectricStarfruit);
+		else if (aUnlockedNewChallenge && HasFinishedAdventure())
 		{
 			int aNumTrophies = GetNumTrophies(ChallengePage::CHALLENGE_PAGE_CHALLENGE);
 			if (aNumTrophies <= 17)
@@ -1703,7 +1711,15 @@ void LawnApp::CheckForGameEnd()
 
 	bool aUnlockedNewChallenge = UpdatePlayerProfileForFinishingLevel();
 
-	if (IsAdventureMode())
+	if (IsChallengeMode() && GetMiniGamePage() == CHALLENGE_PAGE_TRAVEL)
+	{
+		KillBoard();
+		if (aUnlockedNewChallenge)
+			ShowAwardScreen(AwardType::AWARD_FORLEVEL, true);
+		else
+			ShowChallengeScreen(CHALLENGE_PAGE_TRAVEL);
+	}
+	else if (IsAdventureMode())
 	{
 		int aLevel = mBoard->mLevel;
 		KillBoard();
@@ -2712,6 +2728,16 @@ int LawnApp::GetSeedsAvailable()
 // GOTY @Patoke: 0x456FE0
 bool LawnApp::HasSeedType(SeedType theSeedType)
 {
+	if (mGameMode == GAMEMODE_TRAVEL_STARFRUIT && theSeedType == SEED_STARFRUIT)
+		return true;
+	if (theSeedType == SEED_ELECTRIC_STARFRUIT)
+	{
+		// The first travel level lends the upgrade until its first victory.
+		return mGameMode == GAMEMODE_TRAVEL_STARFRUIT ||
+			(GetMiniGamePage() == CHALLENGE_PAGE_TRAVEL &&
+			 HasBeatenChallenge(GAMEMODE_TRAVEL_STARFRUIT));
+	}
+
 	if (IsTrialStageLocked() && theSeedType >= SeedType::SEED_JALAPENO)
 		return false;
 

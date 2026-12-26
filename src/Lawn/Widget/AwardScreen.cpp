@@ -207,7 +207,7 @@ AwardScreen::AwardScreen(LawnApp* theApp, AwardType theAwardType, bool theShowin
 	}
 	else if (!mApp->IsAdventureMode())
 	{
-		mStartButton->SetLabel("[MAIN_MENU_BUTTON]");
+		mStartButton->SetLabel(mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT ? "返回旅行冒险" : "[MAIN_MENU_BUTTON]");
 		mMenuButton->mBtnNoDraw = true;
 		mMenuButton->mDisabled = true;
 	}
@@ -283,13 +283,13 @@ void AwardScreen::DrawBottom(Graphics* g, const std::string& theTitle, const std
 
 void AwardScreen::DrawAwardSeed(Graphics* g)
 {
-	SeedType aSeedType = mApp->GetAwardSeedForLevel(mApp->mPlayerInfo->GetLevel() - 1);
+	SeedType aSeedType = mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT ? SEED_ELECTRIC_STARFRUIT : mApp->GetAwardSeedForLevel(mApp->mPlayerInfo->GetLevel() - 1);
 	std::string aAward = Plant::GetNameString(aSeedType, SEED_NONE);
 	std::string aMessage;
 	if (mApp->IsTrialStageLocked() && aSeedType >= SEED_SQUASH && aSeedType != SEED_TANGLEKELP)
 		aMessage = "[AVAILABLE_IN_FULL_VERSION]";
 	else
-		aMessage = Plant::GetToolTip(aSeedType);
+		aMessage = aSeedType == SEED_ELECTRIC_STARFRUIT ? "已解锁！旅行冒险中可选用，种在星星果上。" : Plant::GetToolTip(aSeedType);
 	DrawBottom(g, "[NEW_PLANT]", aAward, aMessage);
 
 	g->SetScale(2, 2, 350, 129);
@@ -326,7 +326,9 @@ void AwardScreen::Draw(Graphics* g)
 	{
 		if (!mApp->IsAdventureMode())
 		{
-			if (mApp->EarnedGoldTrophy())
+			if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT)
+				DrawAwardSeed(g);
+			else if (mApp->EarnedGoldTrophy())
 			{
 				DrawBottom(g, "[BEAT_GAME_MESSAGE1]", "[GOLD_SUNFLOWER_TROPHY]", "[BEAT_GAME_MESSAGE2]");
 				TodDrawImageCelCenterScaledF(g, Sexy::IMAGE_SUNFLOWER_TROPHY, 330, 80, 1, 0.7f, 0.7f);
@@ -497,7 +499,7 @@ void AwardScreen::StartButtonPressed()
 	else if (mApp->IsChallengeMode())
 	{
 		mApp->KillAwardScreen();
-		mApp->ShowChallengeScreen(CHALLENGE_PAGE_CHALLENGE);
+		mApp->ShowChallengeScreen(mApp->GetMiniGamePage());
 	}
 	else
 	{
@@ -644,7 +646,7 @@ void AwardScreen::AchievementsContinuePressed() {
 			mApp->ShowChallengeScreen(ChallengePage::CHALLENGE_PAGE_PUZZLE);
 		}
 		else {
-			mApp->ShowChallengeScreen(ChallengePage::CHALLENGE_PAGE_CHALLENGE);
+			mApp->ShowChallengeScreen(mApp->GetMiniGamePage());
 		}
 	}
 	else {

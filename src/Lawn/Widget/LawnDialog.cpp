@@ -498,7 +498,7 @@ void GameOverDialog::ButtonDepress(int theId)
         }
         else
         {
-            mApp->ShowChallengeScreen(ChallengePage::CHALLENGE_PAGE_CHALLENGE);
+            mApp->ShowChallengeScreen(mApp->GetMiniGamePage());
         }
     }
     else if (theId == Dialog::ID_FOOTER)

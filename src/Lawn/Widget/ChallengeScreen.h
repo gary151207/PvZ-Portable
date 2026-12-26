@@ -23,6 +23,7 @@
 #define __CHALLENGESCREEN_H__
 
 #include "../../ConstEnums.h"
+#include "RowScrollbar.h"
 #include "widget/Dialog.h"
 using namespace Sexy;
 
@@ -31,7 +32,7 @@ using namespace Sexy;
 class LawnApp;
 class ToolTipWidget;
 class NewLawnButton;
-class ChallengeScreen : public Widget, public ButtonListener
+class ChallengeScreen : public Widget, public ButtonListener, public ScrollListener
 {
 private:
     enum
@@ -48,6 +49,7 @@ public:
     LawnApp*                    mApp;
     ToolTipWidget*              mToolTip;
     ChallengePage               mPageIndex;
+    RowScrollbar                mRowScroll{this};
     bool                        mCheatEnableChallenges;
     UnlockingState              mUnlockState;
     int                         mUnlockStateCounter;
@@ -62,6 +64,9 @@ public:
     int                         MoreTrophiesNeeded(int theChallengeIndex);
     /*inline*/ bool             ShowPageButtons();
     void                        UpdateButtons();
+    void                        ScrollPosition(int theId, double thePosition) override;
+    void                        MouseWheel(int theDelta) override;
+    void                        DrawCardFrame(Graphics* g, int x, int y, bool highlighted, const std::string& name);
     int                         AccomplishmentsNeeded(int theChallengeIndex);
     void                        DrawButton(Graphics* g, int theChallengeIndex);
     virtual void                Draw(Graphics* g);

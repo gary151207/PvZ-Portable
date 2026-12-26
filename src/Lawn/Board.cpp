@@ -665,7 +665,7 @@ void Board::PickZombieWaves()
 		else if (aGameMode == GameMode::GAMEMODE_CHALLENGE_WALLNUT_BOWLING || aGameMode == GameMode::GAMEMODE_CHALLENGE_AIR_RAID ||
 				 aGameMode == GameMode::GAMEMODE_CHALLENGE_GRAVE_DANGER || aGameMode == GameMode::GAMEMODE_CHALLENGE_HIGH_GRAVITY ||
 				 aGameMode == GameMode::GAMEMODE_CHALLENGE_PORTAL_COMBAT || aGameMode == GameMode::GAMEMODE_CHALLENGE_WAR_AND_PEAS ||
-				 aGameMode == GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL)
+				 aGameMode == GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL || aGameMode == GAMEMODE_TRAVEL_STARFRUIT)
 			mNumWaves = 20;
 		else if (mApp->IsStormyNightLevel() || mApp->IsLittleTroubleLevel() || mApp->IsBungeeBlitzLevel() ||
 				 aGameMode == GameMode::GAMEMODE_CHALLENGE_COLUMN || mApp->IsShovelLevel() || aGameMode == GameMode::GAMEMODE_CHALLENGE_WAR_AND_PEAS_2 ||
@@ -759,7 +759,10 @@ void Board::PickZombieWaves()
 		{
 			aZombiePoints *= 3;
 		}
-		else if (mApp->IsShovelLevel() || mApp->IsBungeeBlitzLevel() || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_PORTAL_COMBAT || mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL)
+		else if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT ||
+				 mApp->IsShovelLevel() || mApp->IsBungeeBlitzLevel() ||
+				 mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_PORTAL_COMBAT ||
+				 mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_INVISIGHOUL)
 		{
 			aZombiePoints *= 2;
 		}
@@ -847,6 +850,19 @@ void Board::PickZombieWaves()
 		// ------------------------------------------------------------------------------------------------
 		// △ 剩余的僵尸点数用于向列表中补充随机僵尸
 		// ------------------------------------------------------------------------------------------------
+		if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT)
+		{
+			// Guarantee the featured enemies even when the random wave budget is low.
+			switch (aWave + 1)
+			{
+			case 4:  PutZombieInWave(ZOMBIE_TRAFFIC_CONE, aWave, &aZombiePicker); break;
+			case 8:  PutZombieInWave(ZOMBIE_PAIL, aWave, &aZombiePicker); break;
+			case 11: PutZombieInWave(ZOMBIE_FOOTBALL, aWave, &aZombiePicker); break;
+			case 13: PutZombieInWave(ZOMBIE_GATLING_HEAD, aWave, &aZombiePicker); break;
+			case 16: PutZombieInWave(ZOMBIE_OLIVE_GATLING, aWave, &aZombiePicker); break;
+			case 20: PutZombieInWave(ZOMBIE_GARGANTUAR, aWave, &aZombiePicker); break;
+			}
+		}
 		while (aZombiePoints > 0 && aZombiePicker.mZombieCount < MAX_ZOMBIES_IN_WAVE)
 		{
 			ZombieType aZombieType = PickZombieType(aZombiePoints, aWave, &aZombiePicker);
@@ -975,6 +991,7 @@ void Board::PickBackground()
 	case GameMode::GAMEMODE_SURVIVAL_NORMAL_STAGE_1:
 	case GameMode::GAMEMODE_SURVIVAL_HARD_STAGE_1:
 	case GameMode::GAMEMODE_SURVIVAL_ENDLESS_STAGE_1:
+	case GameMode::GAMEMODE_TRAVEL_STARFRUIT:
 	case GameMode::GAMEMODE_CHALLENGE_WAR_AND_PEAS:
 	case GameMode::GAMEMODE_CHALLENGE_WALLNUT_BOWLING:
 	case GameMode::GAMEMODE_CHALLENGE_SLOT_MACHINE:
@@ -2636,6 +2653,10 @@ ZombieType Board::PickZombieType(int theZombiePoints, int theWaveIndex, ZombiePi
 	{
 		if (!mZombieAllowed[aZombieType])
 			continue;
+		if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT &&
+			(aZombieType == ZOMBIE_GARGANTUAR || aZombieType == ZOMBIE_GATLING_HEAD ||
+			 aZombieType == ZOMBIE_OLIVE_GATLING || (theWaveIndex < 10 && aZombieType == ZOMBIE_FOOTBALL)))
+			continue;
 
 		const ZombieDefinition& aZombieDef = GetZombieDefinition((ZombieType)aZombieType);
 
@@ -3491,7 +3512,6 @@ static SeedType ZombotanyHeadSeedType(ZombieType theZombieType)
 	case ZombieType::ZOMBIE_TALLNUT_HEAD:  return SeedType::SEED_TALLNUT;
 	case ZombieType::ZOMBIE_JALAPENO_HEAD: return SeedType::SEED_JALAPENO;
 	case ZombieType::ZOMBIE_GATLING_HEAD:  return SeedType::SEED_GATLINGPEA;
-	case ZombieType::ZOMBIE_OLIVE_GATLING: return SeedType::SEED_GATLINGPEA;
 	case ZombieType::ZOMBIE_SQUASH_HEAD:   return SeedType::SEED_SQUASH;
 	default:                               return SeedType::SEED_NONE;
 	}
@@ -9807,6 +9827,8 @@ int Board::GetNumSeedsInBank()
 	}
 
 	int aNumSeeds = mApp->mPlayerInfo->mPurchases[StoreItem::STORE_ITEM_PACKET_UPGRADE] + 6;
+	if (mApp->mGameMode == GAMEMODE_TRAVEL_STARFRUIT)
+		return aNumSeeds;
 	int aSeedsAvailable = mApp->GetSeedsAvailable();
 	return std::min(aNumSeeds, aSeedsAvailable);
 }

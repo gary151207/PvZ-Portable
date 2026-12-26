@@ -2572,7 +2572,13 @@ void Challenge::InitZombieWaves()
 {
 	GameMode aGameMode = mApp->mGameMode;
 	bool* aList = mBoard->mZombieAllowed;
-	if (mApp->IsSurvivalMode())
+	if (aGameMode == GAMEMODE_TRAVEL_STARFRUIT)
+	{
+		for (ZombieType type : {ZOMBIE_NORMAL, ZOMBIE_TRAFFIC_CONE, ZOMBIE_PAIL, ZOMBIE_FOOTBALL,
+			ZOMBIE_GATLING_HEAD, ZOMBIE_OLIVE_GATLING, ZOMBIE_GARGANTUAR})
+			aList[type] = true;
+	}
+	else if (mApp->IsSurvivalMode())
 	{
 		if (mSurvivalStage == 0)
 		{

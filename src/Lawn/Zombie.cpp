@@ -795,14 +795,22 @@ void Zombie::ZombieInitialize(int theRow, ZombieType theType, bool theVariant, Z
     }
 
     case ZombieType::ZOMBIE_GATLING_HEAD:
+    {
+        LoadPlainZombieReanim();
+        if (IsOnBoard())
+            mApp->ReanimationGet(mBodyReanimID)->SetFramesForLayer("anim_walk2");
+        SetupGatlingHead();
+        mPhaseCounter = GATLINGPEA_LAUNCH_RATE_TICKS;
+        mVariant = false;
+        break;
+    }
+
     case ZombieType::ZOMBIE_OLIVE_GATLING:
     {
-        if (theType == ZombieType::ZOMBIE_GATLING_HEAD)
-        {
-            LoadPlainZombieReanim();
-            if (IsOnBoard())
-                mApp->ReanimationGet(mBodyReanimID)->SetFramesForLayer("anim_walk2");
-        }
+        mBodyHealth = 500;
+        mHelmType = HelmType::HELMTYPE_FOOTBALL;
+        mHelmHealth = 1400;
+        mAnimTicksPerFrame = 6;
         SetupGatlingHead();
         mPhaseCounter = GATLINGPEA_LAUNCH_RATE_TICKS;
         mVariant = false;
@@ -2656,7 +2664,7 @@ void Zombie::UpdateOliveGatlingAppearance()
 {
     Reanimation* aBody = mApp->ReanimationGet(mBodyReanimID);
     aBody->mFilterEffect = FilterEffect::FILTER_EFFECT_RED_TO_OLIVE;
-    aBody->AssignRenderGroupToTrack("zombie_football_helmet", mHasHead ? RENDER_GROUP_NORMAL : RENDER_GROUP_HIDDEN);
+    aBody->AssignRenderGroupToTrack("zombie_football_helmet", mHasHead && mHelmHealth > 0 ? RENDER_GROUP_NORMAL : RENDER_GROUP_HIDDEN);
 
     Reanimation* aHead = mApp->ReanimationTryToGet(mSpecialHeadReanimID);
     if (!mHasHead || !aHead)
@@ -2708,7 +2716,7 @@ void Zombie::UpdateZombieGatlingHead()
         FirePeaHeadShot(aOriginX, aOriginY, mRow);
 
         // +Gaga: 每一发都有 50% 概率再扇形散射四颗豌豆，与机枪射手共用概率与偏角
-        if (mZombieType != ZombieType::ZOMBIE_OLIVE_GATLING && Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
+        if (mZombieType == ZombieType::ZOMBIE_GATLING_HEAD && Rand(100) < REPEATER_FAN_FIRE_CHANCE_PERCENT)
         {
             FirePeaHeadFan(aOriginX, aOriginY, mRow);
         }
